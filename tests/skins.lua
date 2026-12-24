@@ -44,13 +44,16 @@ for _, skin in ipairs(listed) do
     end
     if #bad == 0 then
         Missing(ns.GetConfig("Textures", skin), bad)
-        if skin == "ice" then Foreign(ns.GetConfig("Textures", skin), skin, bad) end
+        if skin == "ice" or skin == "lava" then Foreign(ns.GetConfig("Textures", skin), skin, bad) end
     end
     print((#bad == 0 and "ok    " or "FAIL  ") .. skin .. (#bad > 0 and ": " .. table.concat(bad, ", ") or ""))
     if #bad > 0 then failed = failed + 1 end
 end
 
-local iron, ice = ns.GetConfig("Canvas", "iron"), ns.GetConfig("Canvas", "ice")
-local own = iron ~= ice and iron.el ~= ice.el and ns.GetConfig("Skin", "iron").hall == "iron"
-print((own and "ok    " or "FAIL  ") .. "ice doesn't touch iron")
-if failed > 0 or not own then os.exit(1) end
+for _, skin in ipairs({ "ice", "lava" }) do
+    local own = ns.GetConfig("Canvas", skin).el ~= ns.GetConfig("Canvas", "iron").el
+        and ns.GetConfig("Skin", skin).hall == skin and ns.GetConfig("Skin", "iron").hall == "iron"
+    print((own and "ok    " or "FAIL  ") .. skin .. " doesn't touch iron")
+    if not own then failed = failed + 1 end
+end
+if failed > 0 then os.exit(1) end
