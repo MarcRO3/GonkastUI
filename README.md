@@ -2,7 +2,7 @@
 
 Gonkast's complete interface for World of Warcraft Retail (12.1) and WoW Forever (1.60.1): unit frames, nameplates, action bars, cast bars, minimap, quest tracker, buffs and debuffs, chat, bags, bank, merchants, loot, tooltips and micro menu.
 
-Six skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mountaineer), `rexxar` (Rexxar Beastmaster), `hunter` (Hunter Survival) and `winter` (Winter Veil), and four HUD layouts. Every module can be turned off with `/gui off <module>`.
+Seven skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mountaineer), `rexxar` (Rexxar Beastmaster), `hunter` (Hunter Survival), `winter` (Winter Veil) and `ice` (Black Ice), and four HUD layouts. Every module can be turned off with `/gui off <module>`.
 
 ![The options panel: click a piece of the small screen to change it](.github/options.gif)
 
@@ -20,7 +20,7 @@ Six skins, `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mo
 | `/gui reset` | Clears the settings of the current profile (then `/reload`) |
 | `/gui scale 60-120` | Size of the whole HUD in % (90 by default), applied at once. Also in Options > Look > Size & shadows |
 | `/gui font` | Live text style: `outline` or `soft`; font `friz`, `morpheus`, `arial`, `skurri`; color `parchment`, `gold`, `bone`, `white`; `bigger` / `smaller` / `default` (or `+` / `-`); opacity with a number from 60 to 100 (`/gui font 90`); `s` cycles the styles and `p` the colors. `/gui color` does the same |
-| `/gui skin` | Skin: `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mountaineer), `rexxar` (Rexxar Beastmaster), `hunter` (Hunter Survival) or `winter` (Winter Veil). Also in Options > Look > Skin. Needs `/reload` |
+| `/gui skin` | Skin: `walnut` (wood, the main one), `iron` (black iron), `dwarf` (Dwarf Mountaineer), `rexxar` (Rexxar Beastmaster), `hunter` (Hunter Survival), `winter` (Winter Veil) or `ice` (Black Ice). Also in Options > Look > Skin. Needs `/reload` |
 | `/gui layout` | HUD layout: `classic` (target at the top, default), `split` (the right side of your frame is the target), `plates` (your frame follows your character and the target's sits on its nameplate; right-click the frame for the menu, Alt + right-click in combat; shoulder camera that follows the enemy) or `corners` (you at the bottom left, the target mirrored at the top right with its portrait; shoulder camera). Needs `/reload` |
 | `/gui bars` | Action bar: `paged` (8 buttons with pages, default), `stacked` (three bars of 12), `dynamic` (hold Shift, Ctrl or mouse button 4 or 5 to show another bar; with a controller, hold LT, LB, RT or RB) or `pad` (like `paged`, played with a controller; only with ConsolePort). Needs `/reload` |
 | `/gui radial` | Radial menu shape: `arc` (default, above your bars) or `crown` (a small circle in the center) |

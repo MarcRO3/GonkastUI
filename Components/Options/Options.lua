@@ -777,6 +777,7 @@ local SKIN_DESC = {
     rexxar = "Dark wood, bound bone and stitched hide",
     hunter = "Green leather, bronze and spear steel",
     winter = "Frosted pine, old gold and red straps",
+    ice = "Glacier blue frames over deep, dark ice",
 }
 local SKIN_ICONS = { "Ability_Warrior_SavageBlow", "Spell_Fire_FlameBolt", "Spell_Nature_Rejuvenation", "Spell_Frost_FrostBolt02" }
 local ROW_H, ROW_GAP, SEEN = 132, 14, 3
@@ -1600,7 +1601,7 @@ local ALIAS = {
     character = { "minimap", "windows" }, bags = { "minimap", "windows" },
 }
 local LINKS = {
-    { "Skin", "Walnut, iron, dwarf, Rexxar, hunter or winter", "look", "skin", "theme style" },
+    { "Skin", "Walnut, iron, dwarf, Rexxar, hunter, winter or ice", "look", "skin", "theme style" },
     { "Parts on or off", "Every part of the interface on one page", "parts", "parts", "modules toggle disable enable switch" },
     { "HUD layout", "Classic, Split, Corners or Nameplates", "layout", "layout", "position move" },
     { "Action bar style", "Paged, Stacked, Dynamic or Controller", "actionbars", "bars", "buttons" },

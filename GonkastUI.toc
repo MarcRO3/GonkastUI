@@ -54,6 +54,7 @@ Layouts\Data\winter\Textures.lua
 Layouts\Data\winter\Skin.lua
 Layouts\Data\winter\OptionsArt.lua
 Layouts\Data\winter\CombatArt.lua
+Layouts\Data\ice\Skin.lua
 
 Components\ActionCombat\ActionCombat.lua
 Components\UnitFrames\UnitFrames.lua
