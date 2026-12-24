@@ -17,7 +17,7 @@ local INTERRUPTED_COLOR = { 0.85, 0.16, 0.14 }
 local FLASH_TIME = 0.45
 local SWEEP, EDGE = { 0.50, 0.39, 0.19 }, { 1, 0.86, 0.52 }
 local SWEEP_LOCKED, EDGE_LOCKED = { 0.24, 0.26, 0.30 }, { 0.80, 0.84, 0.90 }
-local HALO_W, LINE_W = 34, 2.5
+local HALO_W, LINE_W, STAGE_W = 34, 2.5, 2
 
 local function CopyText(src, parent)
     local fs = parent:CreateFontString(nil, "OVERLAY")
@@ -243,7 +243,43 @@ local function SetLocked(c, ni)
     end
 end
 
+local function HideStages(c)
+    for _, t in ipairs(c.stages or {}) do t:Hide() end
+end
+
+local function ShowStages(c, unit)
+    HideStages(c)
+    if not UnitEmpoweredStagePercentages then return end
+    local ok, parts = pcall(UnitEmpoweredStagePercentages, unit, true)
+    local w = c.bar:GetWidth()
+    if not (ok and type(parts) == "table" and API.IsSafeNumber(w)) then return end
+    local total = 0
+    for _, v in ipairs(parts) do
+        if not API.IsSafeNumber(v) then return end
+        total = total + v
+    end
+    if total <= 0 then return end
+    c.stages = c.stages or {}
+    local at, side = 0, c.bar:GetReverseFill() and "RIGHT" or "LEFT"
+    for i = 1, #parts - 1 do
+        at = at + parts[i] / total
+        local t = c.stages[i]
+        if not t then
+            t = c.bar:CreateTexture(nil, "OVERLAY")
+            t:SetColorTexture(1, 0.92, 0.7, 0.8)
+            t:SetWidth(STAGE_W)
+            c.stages[i] = t
+        end
+        local x = (side == "LEFT" and 1 or -1) * at * w
+        t:ClearAllPoints()
+        t:SetPoint("TOP", c.bar, "TOP" .. side, x, 0)
+        t:SetPoint("BOTTOM", c.bar, "BOTTOM" .. side, x, 0)
+        t:Show()
+    end
+end
+
 local function Stop(c)
+    HideStages(c)
     OffHealth(c)
     c.casting = nil
     c.flashing = nil
@@ -257,6 +293,7 @@ end
 local function FlashInterrupted(c)
     if not c.casting then return Stop(c) end
     OffHealth(c)
+    HideStages(c)
     c.casting = nil
     c.duration = nil
     c.flashing = FLASH_TIME
@@ -298,9 +335,9 @@ local function Start(c)
     local unit = c.unit
     local ok = pcall(function()
         local name, _, icon, startMS, endMS, _, _, notInterruptible = UnitCastingInfo(unit)
-        local channel = false
+        local channel, empowered = false, false
         if not name then
-            name, _, icon, startMS, endMS, _, notInterruptible = UnitChannelInfo(unit)
+            name, _, icon, startMS, endMS, _, notInterruptible, _, empowered = UnitChannelInfo(unit)
             channel = true
         end
         if not name then Stop(c) return end
@@ -312,19 +349,25 @@ local function Start(c)
         SetLocked(c, notInterruptible)
         c.flashing = nil
         c:SetAlpha(1)
-        c.channel = channel
+        -- An empowered spell is a channel that fills up, and it can be held a while at its last stage.
+        empowered = channel and empowered == true
+        local drains = channel and not empowered
+        c.channel = drains
         c.duration, c.endTime = nil, nil
-        local duration = channel and UnitChannelDuration and UnitChannelDuration(unit)
+        local duration = empowered and UnitEmpoweredChannelDuration and UnitEmpoweredChannelDuration(unit, true)
+            or channel and UnitChannelDuration and UnitChannelDuration(unit)
             or (not channel and UnitCastingDuration and UnitCastingDuration(unit))
         if duration and c.bar.SetTimerDuration then
             local dir = Enum.StatusBarTimerDirection
-            c.bar:SetTimerDuration(duration, nil, dir and (channel and dir.RemainingTime or dir.ElapsedTime))
+            c.bar:SetTimerDuration(duration, nil, dir and (drains and dir.RemainingTime or dir.ElapsedTime))
             c.duration = duration
         elseif API.IsSafeNumber(startMS) and API.IsSafeNumber(endMS) then
-            c.startTime, c.endTime = startMS / 1000, endMS / 1000
+            local hold = empowered and GetUnitEmpowerHoldAtMaxTime and GetUnitEmpowerHoldAtMaxTime(unit)
+            c.startTime, c.endTime = startMS / 1000, (endMS + (API.IsSafeNumber(hold) and hold or 0)) / 1000
             c.bar:SetMinMaxValues(0, c.endTime - c.startTime)
         end
-        c.pendingHealth = { name, col, c.duration, channel }
+        if empowered then ShowStages(c, unit) else HideStages(c) end
+        c.pendingHealth = { name, col, c.duration, drains }
         c.casting = true
         c.acc = 1
         c:SetScript("OnUpdate", TimeTick)
@@ -382,13 +425,19 @@ local START = { UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_CHANNEL_START = true
 local STOP = { UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_CHANNEL_STOP = true, UNIT_SPELLCAST_FAILED = true,
     UNIT_SPELLCAST_INTERRUPTED = true, UNIT_SPELLCAST_EMPOWER_STOP = true }
 
+-- A channel and an empowered spell say who cut them in their own stop event, which may be a secret value.
+local function Kicked(event, fourth, fifth)
+    if event == "UNIT_SPELLCAST_CHANNEL_STOP" then return type(fourth) ~= "nil" end
+    return event == "UNIT_SPELLCAST_EMPOWER_STOP" and type(fifth) ~= "nil"
+end
+
 local function Watch(c)
     local f = CreateFrame("Frame")
     for ev in pairs(START) do pcall(f.RegisterUnitEvent, f, ev, c.unit) end
     for ev in pairs(STOP) do pcall(f.RegisterUnitEvent, f, ev, c.unit) end
-    f:SetScript("OnEvent", function(_, event)
+    f:SetScript("OnEvent", function(_, event, _, _, _, fourth, fifth)
         if START[event] then Start(c)
-        elseif event == "UNIT_SPELLCAST_INTERRUPTED" then
+        elseif event == "UNIT_SPELLCAST_INTERRUPTED" or Kicked(event, fourth, fifth) then
             if not c.flashing then FlashInterrupted(c) end
         elseif STOP[event] and not c.flashing then
             Start(c)

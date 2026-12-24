@@ -630,7 +630,9 @@ M.Turn = function(self, d)
 end
 
 M.More = function(self)
-    self:Go(self.at, self.page % self.pages + 1)
+    self.page = self.page % self.pages + 1
+    self.note, self.stickX, self.stickOff = nil, nil, nil
+    self:Layout()
 end
 
 M.Pin = function(self, item)

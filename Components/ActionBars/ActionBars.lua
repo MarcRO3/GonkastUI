@@ -253,6 +253,17 @@ local function UpdateKeys(self)
     end
 end
 
+local function BarsLocked()
+    return GetCVarBool and GetCVarBool("lockActionBars") or nil
+end
+
+local function UpdateLock(self)
+    if InCombatLockdown() then self.pendingLock = true return end
+    self.pendingLock = false
+    local locked = BarsLocked()
+    for _, btn in ipairs(self.buttons) do btn:SetAttribute("buttonlock", locked) end
+end
+
 local function PadKey(self, key)
     return self.dynamic and (_G.ConsolePort or self.padHold) and (key:find("^PAD") or key:find("%-PAD")) and true or false
 end
@@ -287,12 +298,17 @@ local function ClearHolds(self)
     self.bar:SetAttribute("state-hold", "0")
 end
 
+local function BindClick(self, priority, key, name, button)
+    SetOverrideBindingClick(self.bar, priority, key, name, button or "LeftButton")
+    self.keyOwner[key] = name
+end
+
 local function BindHolds(self)
     for _, h in ipairs(HOLD_KEYS) do
         if h.key then
-            SetOverrideBindingClick(self.bar, false, h.key, h.name, "LeftButton")
+            BindClick(self, false, h.key, h.name, "LeftButton")
             for _, m in ipairs(MODS) do
-                SetOverrideBindingClick(self.bar, false, m .. h.key, h.name, "LeftButton")
+                BindClick(self, false, m .. h.key, h.name, "LeftButton")
             end
         end
     end
@@ -325,7 +341,7 @@ end
 local function BindWithMods(self, key, btn)
     local alt = key:match("^ALT%-") or ""
     for _, m in ipairs({ "CTRL-", "SHIFT-", "CTRL-SHIFT-" }) do
-        SetOverrideBindingClick(self.bar, false, alt .. m .. key:sub(#alt + 1), btn:GetName(), "Keybind")
+        BindClick(self, false, alt .. m .. key:sub(#alt + 1), btn:GetName(), "Keybind")
     end
 end
 
@@ -334,22 +350,23 @@ local function ReassignBindings(self)
     self.pendingBindings = false
     if self.dynamic then ApplyModKeys(self) end
     ClearOverrideBindings(self.bar)
+    self.keyOwner = {}
     for i, btn in ipairs(self.buttons) do
         for _, key in ipairs({ GetBindingKey(btn.__binding or ("ACTIONBUTTON" .. i)) }) do
             if key and key ~= "" and not PadKey(self, key) then
-                SetOverrideBindingClick(self.bar, false, key, btn:GetName(), "Keybind")
+                BindClick(self, false, key, btn:GetName(), "Keybind")
             end
         end
     end
     for i, b in ipairs(self.petButtons or {}) do
         for _, key in ipairs({ GetBindingKey("BONUSACTIONBUTTON" .. i) }) do
-            if key and key ~= "" then SetOverrideBindingClick(self.bar, false, key, b:GetName()) end
+            if key and key ~= "" then BindClick(self, false, key, b:GetName()) end
         end
     end
     for i, b in ipairs(self.stanceButtons or {}) do
         for _, key in ipairs({ GetBindingKey("SHAPESHIFTBUTTON" .. i) }) do
             if key and key ~= "" and not PadKey(self, key) then
-                SetOverrideBindingClick(self.bar, false, key, b:GetName(), "Keybind")
+                BindClick(self, false, key, b:GetName(), "Keybind")
             end
         end
     end
@@ -360,7 +377,7 @@ local function ReassignBindings(self)
             local plain = self.plainKeys[i]
             for _, key in ipairs(keys) do if key == plain then plain = nil end end
             if plain then
-                SetOverrideBindingClick(self.bar, false, plain, btn:GetName(), "Keybind")
+                BindClick(self, false, plain, btn:GetName(), "Keybind")
                 keys[#keys + 1] = plain
             end
             for _, key in ipairs(keys) do
@@ -369,15 +386,15 @@ local function ReassignBindings(self)
                     BindWithMods(self, key, btn)
                 elseif usable and self.modKeys and not key:find("^%u+%-.") then
                     for _, m in ipairs(MODS) do
-                        SetOverrideBindingClick(self.bar, false, m .. key, btn:GetName(), "Keybind")
+                        BindClick(self, false, m .. key, btn:GetName(), "Keybind")
                     end
                 end
             end
         end
         if self.db.profile.mouseHold ~= false then BindHolds(self) end
     elseif _G.GonkastUIPageUp and _G.GonkastUIPageDown then
-        SetOverrideBindingClick(self.bar, true, "ALT-MOUSEWHEELUP", "GonkastUIPageDown", "LeftButton")
-        SetOverrideBindingClick(self.bar, true, "ALT-MOUSEWHEELDOWN", "GonkastUIPageUp", "LeftButton")
+        BindClick(self, true, "ALT-MOUSEWHEELUP", "GonkastUIPageDown", "LeftButton")
+        BindClick(self, true, "ALT-MOUSEWHEELDOWN", "GonkastUIPageUp", "LeftButton")
     end
     UpdateKeys(self)
     Kit.PetKeys(self)
@@ -709,7 +726,7 @@ local function BuildPaged(self, g)
             btn:UpdateConfig(ButtonConfig(i))
             btn:SetAttribute("checkselfcast", not self.dynamic)
             btn:SetAttribute("unlockedpreventdrag", true)
-            btn:SetAttribute("buttonlock", GetCVarBool and GetCVarBool("lockActionBars") or nil)
+            btn:SetAttribute("buttonlock", BarsLocked())
             local nt = btn:GetNormalTexture()
             if nt then nt:SetAlpha(0) end
             Kit.FitStateTextures(btn)
@@ -889,7 +906,7 @@ local function SlotButton(parent, id, name, box, setup)
     setup(btn)
     btn:SetAttribute("checkselfcast", true)
     btn:SetAttribute("unlockedpreventdrag", true)
-    btn:SetAttribute("buttonlock", GetCVarBool and GetCVarBool("lockActionBars") or nil)
+    btn:SetAttribute("buttonlock", BarsLocked())
     local nt = btn:GetNormalTexture()
     if nt then nt:SetAlpha(0) end
     Kit.FitStateTextures(btn)
@@ -1202,12 +1219,15 @@ M.OnEnable = function(self)
 
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "UPDATE_BINDINGS", "PLAYER_REGEN_ENABLED", "ACTIONBAR_PAGE_CHANGED", "PLAYER_ENTERING_WORLD",
-        "ACTIONBAR_SHOWGRID", "ACTIONBAR_HIDEGRID", "MODIFIER_STATE_CHANGED", "ACTIONBAR_SLOT_CHANGED" }) do
+        "ACTIONBAR_SHOWGRID", "ACTIONBAR_HIDEGRID", "MODIFIER_STATE_CHANGED", "ACTIONBAR_SLOT_CHANGED", "CVAR_UPDATE" }) do
         ev:RegisterEvent(e)
     end
     ev:SetScript("OnEvent", function(_, event, key, down)
         if event == "UPDATE_BINDINGS" then ReassignBindings(self)
+        elseif event == "CVAR_UPDATE" then
+            if key == "lockActionBars" then UpdateLock(self) end
         elseif event == "PLAYER_REGEN_ENABLED" then
+            if self.pendingLock then UpdateLock(self) end
             if self.pendingBindings then ReassignBindings(self) end
             if self.pendingExtra then Kit.PlaceExtra(self) end
             if paged and GetActionBarPage and GetActionBarPage() ~= 1 then

@@ -115,7 +115,7 @@ read_globals = {
     "TAXI_CANCEL", "TAXI_CANCEL_DESCRIPTION", "TRACKING", "TUTORIAL_TITLE26", "TakeInboxItem", "TakeInboxMoney",
     "TakeInboxTextItem", "TaxiRequestEarlyLanding", "TextureLoadingGroupMixin", "ToggleCalendar",
     "ToggleCharacter", "ToggleQuestLog", "UIErrorsFrame", "UIParent", "UNKNOWN", "UNLOCK_WINDOW",
-    "UnitAffectingCombat", "UnitCanAttack", "UnitCastingDuration", "UnitCastingInfo", "UnitChannelDuration",
+    "UnitAffectingCombat", "UnitCanAttack", "UnitCastingDuration", "UnitCastingInfo", "UnitChannelDuration", "UnitEmpoweredChannelDuration", "UnitEmpoweredStagePercentages", "GetUnitEmpowerHoldAtMaxTime",
     "UnitChannelInfo", "UnitClass", "UnitClassification", "UnitCreatureType", "UnitExists", "UnitFactionGroup",
     "UnitFrameUtil", "UnitGUID", "UnitGetDetailedHealPrediction", "UnitGroupRolesAssigned",
     "UnitHasIncomingResurrection", "UnitHealth", "UnitHealthMax", "UnitHealthPercent", "UnitHonor",
