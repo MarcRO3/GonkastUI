@@ -5,7 +5,8 @@ M.label = "Game windows"
 M.standDowns = { "ElvUI", "Aurora", "NDui", "Skinner" }
 M.defaults = { profile = { popups = true, menus = true, friends = true, trade = true, trainer = true,
     prompts = true, guild = true, inspect = true, macros = true, dressup = true, collections = true,
-    auction = true, addons = true, clock = true, character = true, spells = true, professions = true } }
+    auction = true, addons = true, clock = true, character = true, spells = true, professions = true,
+    finder = true, achievements = true, calendar = true } }
 
 local C = ns.Canvas
 local Dress = ns.Dress
@@ -438,6 +439,15 @@ local function Ink(row)
     end
 end
 
+-- What drops down from a search box while typing
+local function Preview(found)
+    if not found or not Dress.First(found) then return end
+    for _, key in ipairs({ "Background", "BorderAnchor", "BotRightCorner", "BottomBorder", "LeftBorder", "RightBorder", "TopBorder" }) do
+        Dress.Fade(found[key])
+    end
+    Dress.Box(found, 12, 2)
+end
+
 local function Book(book)
     local pages = book.PagedSpellsFrame
     if not pages then return end
@@ -457,13 +467,7 @@ local function Book(book)
         hooksecurefunc(pages, "DisplayViewsForCurrentPage", All)
         All()
     end
-    local found = book.SearchPreviewContainer
-    if found and Dress.First(found) then
-        for _, key in ipairs({ "Background", "BorderAnchor", "BotRightCorner", "BottomBorder", "LeftBorder", "RightBorder" }) do
-            Dress.Fade(found[key])
-        end
-        Dress.Box(found, 12, 2)
-    end
+    Preview(book.SearchPreviewContainer)
 end
 
 local function Spells()
@@ -601,6 +605,194 @@ local function Orders()
     end)
 end
 
+local function FadeNamed(prefix, names)
+    for _, name in ipairs(names) do Dress.Fade(_G[prefix .. name]) end
+end
+
+-- Retail's
+local function Finder()
+    if PVEFrame then
+        OnOpen(PVEFrame, function(frame)
+            Dress.Window(frame, true)
+            FadeNamed("PVEFrame", { "BlueBg", "TLCorner", "TRCorner", "BRCorner", "BLCorner", "LLVert", "RLVert", "BottomLine", "TopLine", "TopFiligree", "BottomFiligree" })
+            if frame.shadows then Dress.FadeTextures(frame.shadows) end
+            FadeNamed("LFDParentFrame", { "RoleBackground", "TopTileStreaks" })
+            Dress.Fade(_G.RaidFinderFrameRoleBackground)
+            for _, name in ipairs({ "LFDQueueFrameFindGroupButton", "RaidFinderFrameFindRaidButton", "ScenarioQueueFrameFindGroupButton" }) do
+                Dress.Button(_G[name], true)
+            end
+            local list = LFGListFrame
+            if list then
+                for _, path in ipairs({ { "CategorySelection", "FindGroupButton" }, { "SearchPanel", "SignUpButton" }, { "EntryCreation", "ListGroupButton" } }) do
+                    Dress.Button(list[path[1]] and list[path[1]][path[2]], true)
+                end
+                for _, key in ipairs({ "SearchPanel", "ApplicationViewer" }) do
+                    if list[key] then Dress.Square(list[key].RefreshButton) end
+                end
+            end
+            Dress.Inside(frame)
+        end)
+    end
+    for name, accept in pairs({ LFGListApplicationDialog = "SignUpButton", LFGListInviteDialog = "AcceptButton" }) do
+        if _G[name] then
+            OnOpen(_G[name], function(dialog)
+                Dress.Button(dialog[accept], true)
+                Dress.Inside(dialog)
+            end)
+        end
+    end
+end
+
+local function FinderRow(row)
+    if row.CollapseIcon then
+        Dress.Row(row, row.ResultBG, row.Highlight)
+    elseif row.InviteButton then
+        Dress.Row(row, row.Background)
+        Dress.Square(row.InviteButton)
+    end
+end
+
+-- Forever's: three windows one over the other, in a frame with only the eye and the tabs
+local function FinderClassic()
+    local parent, list, browse, who = LFGParentFrame, LFGListingFrame, LFGBrowseFrame, LFGWhoListFrame
+    if not parent then return end
+    local groups, people = Rows(browse and browse.ScrollBox, FinderRow), Rows(who and who.ScrollBox, FinderRow)
+    -- Before the window, which would take it for one like the others
+    local function Inner(inset)
+        if not inset or not Dress.First(inset) then return end
+        Dress.Fade(inset.CustomBG)
+        Dress.Fade(inset.Border)
+        Dress.Box(inset, 14)
+    end
+    OnOpen(parent, function()
+        if list then
+            Inner(list.Inset)
+            Dress.Window(list)
+            if list.RolesSection then Dress.FadeTextures(list.RolesSection) end
+            Dress.Fade(list.DividerFrame and list.DividerFrame.Divider)
+            Dress.Button(list.PostButton, true)
+            local roles = list.SoloRoleButtons or {}
+            for _, holder in ipairs({ roles.Tank or false, roles.Healer or false, roles.DPS or false, list.NewPlayerFriendlyButton or false }) do
+                if holder then Dress.Check(holder.CheckButton) end
+            end
+        end
+        if browse then
+            Inner(browse.Inset)
+            Dress.Window(browse)
+            Dress.Fade(browse.BackgroundArt)
+            Dress.Square(browse.RefreshButton)
+            Dress.Button(browse.GroupInviteButton, true)
+        end
+        if who then
+            Dress.Window(who)
+            if who.BackgroundArt and Dress.First(who.BackgroundArt) then
+                for _, key in ipairs({ "BackgroundArt", "headerBackground", "insideFrame" }) do Dress.Fade(who[key]) end
+                local box = Dress.Box(who, 14)
+                box:ClearAllPoints()
+                box:SetAllPoints(who.BackgroundArt)
+            end
+            Dress.Square(who.WhoSearch)
+        end
+        -- Over the three, which draw their borders above the frame that holds them
+        Dress.Ring(parent, _G.LFGParentFramePortrait, parent:GetFrameLevel() + 500)
+        Dress.Inside(parent)
+        groups()
+        people()
+    end)
+end
+
+local function AchievementRow(row)
+    if row.Button and row.Button.Background and Dress.First(row) then Dress.Row(row.Button, row.Button.Background) end
+end
+
+-- The cards keep their parchment: their text is black. The chosen category is told by its light, which stays too
+local function Achievements()
+    local frame = AchievementFrame
+    if not frame then return end
+    local list = frame.Categories
+    local All = Rows(list and list.ScrollBox, AchievementRow)
+    OnOpen(frame, function()
+        Dress.Border(frame)
+        Dress.Fade(frame.Background)
+        local sides = { "CategoriesBG", "WaterMark" }
+        for _, side in ipairs({ "Left", "Right", "Top", "Bottom", "TopLeft", "TopRight", "BottomLeft", "BottomRight" }) do
+            sides[#sides + 1] = "MetalBorder" .. side
+            sides[#sides + 1] = "WoodBorder" .. side
+        end
+        FadeNamed("AchievementFrame", sides)
+        for _, name in ipairs({ "AchievementFrameAchievements", "AchievementFrameSummary" }) do Dress.Fade(_G[name] and _G[name].Background) end
+        local header = frame.Header
+        if header and header.PointBorder and Dress.First(header) then
+            for _, key in ipairs({ "Left", "Right", "PointBorder", "RightDDLInset" }) do Dress.Fade(header[key]) end
+            Dress.Panel(header, header.PointBorder, 22, 14)
+        end
+        Preview(frame.SearchPreviewContainer)
+        local results = frame.SearchResults
+        if results and Dress.First(results) then
+            Dress.FadeTextures(results)
+            Dress.Panel(results, results, 26, 0)
+        end
+        Dress.Close(_G.AchievementFrameCloseButton)
+        Dress.Inside(frame)
+        All()
+    end)
+end
+
+-- What Forever has in place of the achievements
+local function Legacy()
+    local frame = LegacySystemFrame
+    if not frame then return end
+    local page, tree = frame.ChallengesPage, frame.TreePage
+    local list = page and page.CategoryList
+    local All = Rows(list and list.ScrollBox, Dress.Choice)
+    OnOpen(frame, function()
+        Dress.Window(frame, true)
+        if page and Dress.First(page) then
+            Dress.Fade(page.Background)
+            if page.VerticalDivider then Dress.FadeTextures(page.VerticalDivider) end
+            if list then Dress.Box(list, 14) end
+            if page.DetailPane then Dress.Box(page.DetailPane, 14) end
+        end
+        Dress.Rim(frame.RewardTrackPage, frame)
+        Dress.Rim(tree, frame)
+        local panel = tree and tree.LegacyTreeTraitPanel
+        if panel then
+            Dress.Button(panel.ApplyButton, true)
+            Preview(panel.SearchPreviewContainer)
+        end
+        Dress.Inside(frame)
+        All()
+    end)
+end
+
+local function Calendar()
+    local frame = CalendarFrame
+    if not frame then return end
+    OnOpen(frame, function()
+        if Dress.First(frame) then
+            for _, part in ipairs({ "TopLeft", "TopMiddle", "TopRight", "LeftTop", "LeftMiddle", "LeftBottom", "RightTop", "RightMiddle", "RightBottom", "BottomLeft", "BottomMiddle", "BottomRight" }) do
+                Dress.Fade(_G["CalendarFrame" .. part .. "Texture"])
+            end
+            for i = 1, 7 do Dress.Fade(_G["CalendarWeekday" .. i .. "Background"]) end
+            FadeNamed("Calendar", { "MonthBackground", "YearBackground" })
+            Dress.Title(_G.CalendarMonthName)
+            Dress.Panel(frame, frame, 28, 5)
+        end
+        -- What a day shows (its events, today, the days of other months) is drawn over this
+        for i = 1, 42 do
+            local day = _G["CalendarDayButton" .. i]
+            if day then Dress.Row(day, day:GetNormalTexture()) end
+        end
+        for _, name in ipairs({ "CreateEventCreate", "ViewEventAccept", "MassInviteAccept", "TexturePickerAccept" }) do
+            Dress.Button(_G["Calendar" .. name .. "Button"], true)
+        end
+        FadeNamed("Calendar", { "CreateEventFrameButtonBackground", "EventPickerFrameButtonBackground", "TexturePickerFrameButtonBackground",
+            "CreateEventMassInviteButtonBorder", "CreateEventRaidInviteButtonBorder", "CreateEventCreateButtonBorder",
+            "EventPickerCloseButtonBorder", "TexturePickerCancelButtonBorder", "TexturePickerAcceptButtonBorder" })
+        Dress.Inside(frame)
+    end)
+end
+
 -- Key, name, description, and then what dresses it and the part of the game to wait for. A group can have more than one
 M.GROUPS = {
     { "popups", "Confirmation messages", "Delete, leave the group, accept a summon...", Popups },
@@ -620,6 +812,9 @@ M.GROUPS = {
     { "spells", "Spellbook and talents", "The spellbook, the talents and their saved builds", Spells, "Blizzard_PlayerSpells" },
     { "professions", "Professions", "Recipes, crafting orders and the professions book", Professions, "Blizzard_Professions",
         ProfessionsBook, "Blizzard_ProfessionsBook", Orders, "Blizzard_ProfessionsCustomerOrders" },
+    { "finder", "Group finder", "Looking for a group, groups on offer and who is online", Finder, false, FinderClassic, "Blizzard_GroupFinder_VanillaStyle" },
+    { "achievements", "Achievements and Legacy", "Achievements, or Legacy in WoW Forever", Achievements, "Blizzard_AchievementUI", Legacy, "Blizzard_LegacySystem" },
+    { "calendar", "Calendar", "The month, its events and creating one", Calendar, "Blizzard_Calendar" },
     { "clock", "Clock", "Alarm, clock settings and stopwatch", Clock, "Blizzard_TimeManager" },
 }
 

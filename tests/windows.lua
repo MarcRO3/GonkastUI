@@ -473,6 +473,86 @@ Load("Blizzard_ProfessionsCustomerOrders")
 Check("crafting orders: window, money and refresh", Alpha(customer.NineSlice) == 0 and Alpha(customer.gold) == 0 and Ours(customer.MyOrdersPage.RefreshButton) == 1)
 Check("crafting orders: a close button with text is not a cross", Alpha(listings.CloseButton.Left) == 0 and Alpha(listings.NineSlice) == 0)
 
+-- Group finder: Forever's, then Retail's
+local function List(parent, ...)
+    local scroll, all = CreateFrame("Frame", nil, parent), { ... }
+    parent.ScrollBox, scroll.ScrollTarget, scroll.Update = scroll, CreateFrame("Frame"), function() end
+    scroll.GetView, scroll.ForEachFrame = function() return true end, function(_, fn) for _, r in ipairs(all) do fn(r) end end
+    return scroll
+end
+local hub = CreateFrame("Frame", "LFGParentFrame")
+CreateFrame("Button", "LFGParentFramePortrait", hub)
+local offer, browse, who = Window("LFGListingFrame", hub), Window("LFGBrowseFrame", hub), Window("LFGWhoListFrame", hub)
+offer.CloseButton, browse.CloseButton, who.CloseButton = nil, nil, nil
+offer.RolesSection = Keys(CreateFrame("Frame", nil, offer), "stone")
+offer.Inset, browse.Inset, who.Inset = Keys(CreateFrame("Frame", nil, offer), "CustomBG", "Border"), Keys(CreateFrame("Frame", nil, browse), "CustomBG", "Border"), nil
+offer.PostButton, offer.SoloRoleButtons = Button(offer), CreateFrame("Frame", nil, offer)
+offer.SoloRoleButtons.Tank = CreateFrame("Button", nil, offer.SoloRoleButtons)
+local tick = CreateFrame("CheckButton", nil, offer.SoloRoleButtons.Tank); offer.SoloRoleButtons.Tank.CheckButton = tick
+real[tick].GetCheckedTexture = tick:CreateTexture()
+Keys(who, "BackgroundArt", "headerBackground", "insideFrame")
+local heading = Keys(CreateFrame("Button"), "ResultBG", "CollapseIcon", "Highlight")
+local group = Keys(CreateFrame("Button"), "ResultBG", "Selected")
+local person = Keys(CreateFrame("Button"), "Background", "Selected"); person.InviteButton = Button(person, nil, true)
+List(browse, heading, group); List(who, person)
+Load("Blizzard_GroupFinder_VanillaStyle")
+Check("group finder: the three windows", Alpha(offer.NineSlice) == 0 and Alpha(browse.NineSlice) == 0 and Alpha(who.NineSlice) == 0 and Ours(hub) == 1)
+Check("group finder: a box for the insides", Alpha(offer.Inset.CustomBG) == 0 and Alpha(browse.Inset.CustomBG) == 0 and Alpha(browse.Inset.Border) == 0 and Ours(offer.Inset) == 1 and Ours(browse.Inset) == 1 and Alpha(who.BackgroundArt) == 0 and Alpha(who.insideFrame) == 0 and Alpha(offer.RolesSection.stone) == 0)
+Check("group finder: roles and posting", tostring(real[real[tick].GetCheckedTexture].texture):find("checkbox_checked") and OurArt(offer.PostButton) > 0)
+Check("group finder: titles and people, not the groups", Alpha(heading.ResultBG) == 0 and Alpha(heading.Highlight) == 0 and Ours(heading) == 1 and OurArt(heading) == 1 and Alpha(group.ResultBG) == 1 and Ours(group) == 0
+    and Alpha(person.Background) == 0 and Alpha(person.Selected) == 1 and Ours(person) == 1 and Ours(person.InviteButton) == 1)
+
+-- Achievements, and the Legacy window Forever has instead
+local feats = Keys(CreateFrame("Frame", "AchievementFrame"), "TopEdge", "Background")
+AchievementFrameWoodBorderTopLeft, AchievementFrameMetalBorderTop = feats:CreateTexture(), feats:CreateTexture()
+feats.Header = Keys(CreateFrame("Frame", nil, feats), "Left", "PointBorder", "Shield")
+feats.Categories = CreateFrame("Frame", nil, feats)
+local kind = CreateFrame("Frame"); kind.Button = Keys(CreateFrame("Button", nil, kind), "Background", "Light")
+List(feats.Categories, kind)
+local cards = CreateFrame("Frame", "AchievementFrameAchievements", feats); Keys(cards, "Background")
+local card = Keys(CreateFrame("Button"), "Background"); List(cards, card)
+Load("Blizzard_AchievementUI")
+Check("achievements: frame, header and categories", Alpha(feats.TopEdge) == 0 and Alpha(AchievementFrameWoodBorderTopLeft) == 0 and Alpha(AchievementFrameMetalBorderTop) == 0 and Alpha(feats.Header.Left) == 0
+    and Alpha(feats.Header.Shield) == 1 and Ours(feats.Header) == 2 and Alpha(kind.Button.Background) == 0 and Alpha(kind.Button.Light) == 1 and Ours(kind.Button) == 1)
+Check("achievements: the cards keep the parchment under their black text", Alpha(card.Background) == 1 and Ours(card) == 0)
+
+local legacy = Window("LegacySystemFrame")
+legacy.ChallengesPage, legacy.TreePage = Keys(CreateFrame("Frame", nil, legacy), "Background"), Keys(CreateFrame("Frame", nil, legacy), "Background")
+local tasks = CreateFrame("Frame", nil, legacy.ChallengesPage); legacy.ChallengesPage.CategoryList = tasks
+local chosen = CreateFrame("Button"); real[chosen].GetNormalTexture = chosen:CreateTexture()
+chosen.SetSelected = function(s, on) real[s].keys.selected = on end
+List(tasks, chosen)
+Load("Blizzard_LegacySystem")
+Check("legacy: the challenges on our boxes, the tree on its picture", Alpha(legacy.ChallengesPage.Background) == 0 and Ours(tasks) == 1 and Alpha(legacy.TreePage.Background) == 1
+    and not Mine(legacy.TreePage).backdrop.bgFile and Mine(legacy.TreePage).level > real[legacy.TreePage].level)
+local dull = Mine(chosen).color
+sealed = true; chosen:SetSelected(true); sealed = false
+Check("legacy: the chosen category is lit", Alpha(real[chosen].GetNormalTexture) == 0 and dull < 1 and Mine(chosen).color == 1)
+sealed = true; chosen:SetSelected(false); sealed = false
+Check("legacy: and goes dark when the row is lent to another", Mine(chosen).color == dull)
+
+local months = CreateFrame("Frame", "CalendarFrame")
+CalendarFrameTopLeftTexture, CalendarWeekday7Background, CalendarWeekdaySelectedTexture = months:CreateTexture(), months:CreateTexture(), months:CreateTexture()
+local day = Keys(CreateFrame("Button", "CalendarDayButton42", months), "Event"); real[day].GetNormalTexture = day:CreateTexture()
+local create = CreateFrame("Frame", "CalendarCreateEventFrame", months)
+create.Border, create.Header = Border(create), Keys(CreateFrame("Frame", nil, create), "LeftBG", "RightBG", "CenterBG")
+Button(create, "CalendarCreateEventCreateButton"); CalendarCreateEventCreateButtonBorder = CalendarCreateEventCreateButton:CreateTexture()
+Load("Blizzard_Calendar")
+Check("calendar: frame and days, not what they show", Alpha(CalendarFrameTopLeftTexture) == 0 and Alpha(CalendarWeekday7Background) == 0 and Alpha(CalendarWeekdaySelectedTexture) == 1
+    and Alpha(real[day].GetNormalTexture) == 0 and Alpha(day.Event) == 1 and Ours(day) == 1)
+Check("calendar: creating an event", Alpha(create.Border.TopEdge) == 0 and Alpha(create.Header.CenterBG) == 0 and Ours(create.Header) == 1 and Alpha(CalendarCreateEventCreateButtonBorder) == 0 and OurArt(CalendarCreateEventCreateButton) > 0)
+
+local pve = Window("PVEFrame")
+PVEFrameBlueBg, pve.shadows = pve:CreateTexture(), Keys(CreateFrame("Frame", nil, pve), "left")
+LFGListFrame = CreateFrame("Frame", nil, pve); LFGListFrame.SearchPanel = CreateFrame("Frame", nil, LFGListFrame)
+LFGListFrame.SearchPanel.RefreshButton, LFGListFrame.SearchPanel.SignUpButton = Button(LFGListFrame.SearchPanel, nil, true), Button(LFGListFrame.SearchPanel)
+local ask = CreateFrame("Frame", "LFGListInviteDialog"); ask.Border, ask.AcceptButton = Border(ask), Button(ask)
+sealed = true
+for _, g in ipairs(M.GROUPS) do if g[1] == "finder" then g[4]() end end
+sealed = false
+Check("group finder of Retail", Alpha(pve.NineSlice) == 0 and Alpha(PVEFrameBlueBg) == 0 and Alpha(pve.shadows.left) == 0 and Ours(LFGListFrame.SearchPanel.RefreshButton) == 1
+    and OurArt(LFGListFrame.SearchPanel.SignUpButton) > 0 and Alpha(ask.Border.TopEdge) == 0 and OurArt(ask.AcceptButton) > 0)
+
 local clock = Window("TimeManagerFrame"); TimeManagerGlobe = clock:CreateTexture()
 CreateFrame("Frame", "StopwatchFrame"):CreateTexture()
 Load("Blizzard_TimeManager")
@@ -487,7 +567,8 @@ errors = 0
 for _, name in ipairs({ "FriendsFrame", "AddFriendFrame", "TradeFrame", "StaticPopup1", "StaticPopup2", "StaticPopup3", "StaticPopup4", "MenuStyle1Mixin", "MenuStyle2Mixin", "ClassTrainerFrame",
     "CharacterFrame", "PaperDollFrame", "ReputationFrame", "CurrencyTransferLog", "StackSplitFrame", "ReadyCheckListenerFrame", "LFDRoleCheckPopup", "CommunitiesFrame", "CommunitiesGuildLogFrame", "InspectFrame", "MacroFrame",
     "MacroPopupFrame", "DressUpFrame", "CollectionsJournal", "AuctionHouseFrame", "AddonList", "TimeManagerFrame", "StopwatchFrame",
-    "PlayerSpellsFrame", "ClassTalentLoadoutCreateDialog", "ProfessionsFrame", "ProfessionsBookFrame", "ProfessionsCustomerOrdersFrame" }) do _G[name] = nil end
+    "PlayerSpellsFrame", "ClassTalentLoadoutCreateDialog", "ProfessionsFrame", "ProfessionsBookFrame", "ProfessionsCustomerOrdersFrame",
+    "LFGParentFrame", "PVEFrame", "LFGListInviteDialog", "AchievementFrame", "LegacySystemFrame", "CalendarFrame" }) do _G[name] = nil end
 for _, g in ipairs(M.GROUPS) do for i = 5, #g, 2 do loaded[g[i]] = true end end
 M:OnEnable()
 Check("missing windows are skipped", errors == 0)

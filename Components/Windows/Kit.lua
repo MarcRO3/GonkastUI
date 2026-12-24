@@ -162,6 +162,21 @@ Dress.Button = function(button, primary)
     LongArt(button, primary and "action_btn_primary" or "action_btn_secondary")
 end
 
+local function Glow(row)
+    local glow = row:CreateTexture(nil, "HIGHLIGHT")
+    glow:SetAllPoints(row)
+    glow:SetColorTexture(1, 1, 1, 0.08)
+end
+
+-- A row of a list on a plain box. Its own light for the cursor goes when it is the same picture
+Dress.Row = function(row, art, light)
+    if not art or not First(row) then return end
+    Fade(art)
+    Fade(light)
+    Box(row, 10, -1)
+    if light then Glow(row) end
+end
+
 -- The titles of a list that fold it. Their art has no name, and shows twice: once for the cursor
 Dress.Fold = function(row)
     if not (row.StateIcon or row.CollapseButton) or not First(row) then return end
@@ -169,9 +184,7 @@ Dress.Fold = function(row)
     if not row.CollapseButton then return LongArt(row, "action_btn_secondary") end
     -- The text and the arrow of these sit where a button has its rivets: a plain box instead
     Box(row, 10)
-    local glow = row:CreateTexture(nil, "HIGHLIGHT")
-    glow:SetAllPoints(row)
-    glow:SetColorTexture(1, 1, 1, 0.08)
+    Glow(row)
 end
 
 Dress.Close = function(button)
@@ -238,6 +251,23 @@ Dress.Picture = function(frame, region, atlas, edge, grow)
     if atlas then FadeAtlas(frame, atlas) end
     Around(Box(frame, edge or 14, 0, true), region or frame, grow or 0):SetFrameLevel(frame:GetFrameLevel() + 1)
     return true
+end
+
+-- The border of the window once more, over a page whose picture reaches the edges
+Dress.Rim = function(page, window)
+    if not page or not First(page) then return end
+    Around(Backdrop(page, page:GetFrameLevel() + 1, nil, "window_border", 28, 7, 192), window, 5)
+end
+
+-- The title on top of a dialog, which is taller than what shows
+Dress.Banner = function(header)
+    if not header or not First(header) then return end
+    FadeKeys(header, { "LeftBG", "RightBG", "CenterBG" })
+    local plate = CreateFrame("Frame", nil, header)
+    plate:SetFrameLevel(header:GetFrameLevel())
+    plate:SetPoint("TOPLEFT", header, "TOPLEFT", 0, -6)
+    plate:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, 6)
+    C.Long(plate, plate, "action_btn_secondary", "base", "BACKGROUND")
 end
 
 -- The box the game gives to notes and long texts
@@ -321,12 +351,14 @@ Dress.Tab = function(tab)
     SyncTab(tab)
 end
 
--- Tabs with only an icon. The icon is the game's; the chosen one has a bright border
+-- What has a bright border when it is the chosen one. Tabs with only an icon: the icon is the game's; the chosen one has a bright border
 local sides = setmetatable({}, { __mode = "k" })
 local function SyncSide(tab)
     local box = sides[tab]
     if not box then return end
-    local c = (tab.SelectedTexture or tab.SquareBackgroundActive):IsShown() and C.Color("title") or DIM
+    local mark, on = tab.SelectedTexture or tab.SquareBackgroundActive, tab.selected
+    if mark then on = mark:IsShown() end
+    local c = on and C.Color("title") or DIM
     box:SetBackdropBorderColor(c[1], c[2], c[3])
 end
 
@@ -352,6 +384,17 @@ Dress.SquareTab = function(tab)
     sides[tab] = Around(Backdrop(tab, tab:GetFrameLevel(), "inset_bg", "inset_border", 12, 3, 128), tab.Icon, 5)
     if tab.SetTabSelected then hooksecurefunc(tab, "SetTabSelected", SyncSide) end
     SyncSide(tab)
+end
+
+-- A list where the game changes the picture of a row to show it is the chosen one
+Dress.Choice = function(row)
+    if First(row) then
+        FadeStates(row)
+        sides[row] = Box(row, 10)
+        Glow(row)
+        if row.SetSelected then hooksecurefunc(row, "SetSelected", SyncSide) end
+    end
+    SyncSide(row)
 end
 
 -- The small ones of the guild window: the game already lights the chosen one
@@ -453,6 +496,7 @@ local function Piece(f)
     if f.Track and f.Track.Thumb then return Dress.Scroll end
     if f.layoutType == "Dialog" then return Dress.Border end
     if f.layoutType == "TooltipDefaultLayout" then return f.NineSlice and Dress.Note end
+    if f.LeftBG and f.RightBG and f.CenterBG then return Dress.Banner end
     if f.MaximizeButton and f.MinimizeButton then return Dress.Resize end
     if f.Background and f.TopTileStreaks then return Dress.Header end
     if f.Bg and f.BorderTopLeft and f.BorderBottomRight then return Dress.Plain end
