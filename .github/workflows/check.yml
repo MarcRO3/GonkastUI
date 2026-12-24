@@ -16,6 +16,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y lua5.1 lua-check
       - name: luacheck
         run: luacheck . -q
+      - name: Skin tests
+        run: lua5.1 tests/skins.lua
       - name: Settings migration tests
         run: lua5.1 tests/migrations.lua
       - name: Mail tests
@@ -26,5 +28,3 @@ jobs:
         run: lua5.1 tests/tracker.lua
       - name: Model tests
         run: lua5.1 tests/models.lua
-      - name: Skin tests
-        run: lua5.1 tests/skins.lua
