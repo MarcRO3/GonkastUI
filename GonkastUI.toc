@@ -97,6 +97,8 @@ Components\Map\MapQuests.lua
 Components\Map\WorldMap.lua
 Components\GameMenu\GameMenu.lua
 Components\Tooltip\Tooltip.lua
+Components\Windows\Kit.lua
+Components\Windows\Windows.lua
 Components\PlateHUD\PlateHUD.lua
 Components\PlateHUD\CombatText.lua
 Components\Fader\Fader.lua

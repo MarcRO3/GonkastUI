@@ -1,0 +1,336 @@
+local _, ns = ...
+
+-- Dresses the game's own windows in the skin. The game keeps its frames, buttons and scripts:
+-- only its art goes transparent, and ours is added on top.
+-- What is ours is remembered here and never written on the game's frames, which its secure code reads.
+local C = ns.Canvas
+local Dress = {}
+ns.Dress = Dress
+
+local done = setmetatable({}, { __mode = "k" })
+local tabs = setmetatable({}, { __mode = "k" })
+local WHITE = { 1, 1, 1 }
+local ART = {
+    button = { "Left", "Middle", "Right" },
+    edit = {
+        "Left", "Middle", "Right", "Mid", "left", "middle", "right", "NineSlice",
+        "TopLeftBorder", "TopRightBorder", "TopBorder", "BottomLeftBorder", "BottomRightBorder",
+        "BottomBorder", "LeftBorder", "RightBorder", "MiddleBorder",
+    },
+    tab = {
+        "Left", "Middle", "Right", "LeftActive", "MiddleActive", "RightActive",
+        "LeftHighlight", "MiddleHighlight", "RightHighlight",
+    },
+    pieces = { "Begin", "Middle", "End" },
+    border = {
+        "Bg", "Center", "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner",
+        "TopEdge", "BottomEdge", "LeftEdge", "RightEdge",
+    },
+}
+
+local function Usable(frame)
+    if not (frame and frame.IsForbidden) or frame:IsForbidden() then return false end
+    return not (frame.IsProtected and frame:IsProtected() and InCombatLockdown())
+end
+
+-- True only the first time, so a window can be gone over again each time it opens
+local function First(frame)
+    if done[frame] or not Usable(frame) then return false end
+    done[frame] = true
+    return true
+end
+
+local function Fade(region)
+    if region and region.SetAlpha then region:SetAlpha(0) end
+end
+
+local function FadeKeys(frame, keys)
+    for _, key in ipairs(keys) do Fade(frame[key]) end
+end
+
+local function FadeTextures(frame)
+    for _, region in ipairs({ frame:GetRegions() }) do
+        if region:GetObjectType() == "Texture" then Fade(region) end
+    end
+end
+
+local function FadeStates(button)
+    for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture", "GetHighlightTexture" }) do
+        Fade(button[get] and button[get](button))
+    end
+end
+
+local function Below(frame) return math.max(0, frame:GetFrameLevel() - 1) end
+
+local function Backdrop(parent, level, bg, border, edge, inset, tile)
+    local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    f:SetFrameLevel(level)
+    f:SetBackdrop({
+        bgFile = C.SkinTga(bg), edgeFile = C.SkinTga(border),
+        tile = true, tileSize = tile, edgeSize = edge,
+        insets = { left = inset, right = inset, top = inset, bottom = inset },
+    })
+    return f
+end
+
+local function Around(f, region, grow)
+    f:SetPoint("TOPLEFT", region, "TOPLEFT", -grow, grow)
+    f:SetPoint("BOTTOMRIGHT", region, "BOTTOMRIGHT", grow, -grow)
+    return f
+end
+
+-- Goes under everything in the window, a level below it
+local function Panel(parent, region, edge, grow)
+    local level = Below(parent)
+    local shadow = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    shadow:SetFrameLevel(math.max(0, level - 1))
+    shadow:SetPoint("TOPLEFT", region, "TOPLEFT", -grow - 18, grow + 16)
+    shadow:SetPoint("BOTTOMRIGHT", region, "BOTTOMRIGHT", grow + 18, -grow - 22)
+    shadow:SetBackdrop({ edgeFile = C.WINDOW_SHADOW, edgeSize = 36 })
+    shadow:SetAlpha(C.ShadowAlpha())
+    return Around(Backdrop(parent, level, "window_bg", "window_border", edge, 7, 192), region, grow)
+end
+
+-- A sunken box behind the contents of a frame, at its own level so the text stays on top
+local function Box(frame, edge, grow)
+    return Around(Backdrop(frame, frame:GetFrameLevel(), "inset_bg", "inset_border", edge, 3, 128), frame, grow or 0)
+end
+
+local function Single(button, widget, state, layer)
+    local art = (ns.GetConfig("OptionsArt") or {})[widget]
+    local e = art and art[state]
+    if not e then return end
+    local t = button:CreateTexture(nil, layer)
+    t:SetTexture(C.SkinFile("options\\" .. widget .. "_" .. state .. ".tga"))
+    t:SetTexCoord(e.l, e.r, e.t, e.b)
+    t:SetAllPoints(button)
+    if layer == "HIGHLIGHT" then t:SetBlendMode("ADD") end
+    return t
+end
+
+-- Pressed and disabled looks. The game's scripts stay: these are added to them
+local function States(button, base, pushed)
+    if not base then return end
+    local function Able()
+        local on = button:IsEnabled()
+        base:SetDesaturated(not on)
+        base:SetAlpha(on and 1 or 0.55)
+    end
+    local function Press(on)
+        if pushed then pushed:SetShown(on) end
+    end
+    Press(false)
+    button:HookScript("OnMouseDown", function() if button:IsEnabled() then Press(true) end end)
+    button:HookScript("OnMouseUp", function() Press(false) end)
+    button:HookScript("OnHide", function() Press(false) end)
+    button:HookScript("OnEnable", Able)
+    button:HookScript("OnDisable", function() Press(false) Able() end)
+    Able()
+end
+
+local function LongArt(button, widget)
+    local base = C.Long(button, button, widget, "base", "BACKGROUND", 1)
+    local pushed = C.Long(button, button, widget, "pushed", "BACKGROUND", 2)
+    local hover = C.Long(button, button, widget, "hover_add", "HIGHLIGHT")
+    if hover then hover:SetBlendMode("ADD") end
+    States(button, base, pushed)
+end
+
+Dress.Button = function(button, primary)
+    if not button or not First(button) then return end
+    FadeKeys(button, ART.button)
+    FadeStates(button)
+    LongArt(button, primary and "action_btn_primary" or "action_btn_secondary")
+end
+
+Dress.Close = function(button)
+    if not button or not First(button) then return end
+    FadeStates(button)
+    local base = Single(button, "close_button_x", "base", "ARTWORK")
+    local pushed = Single(button, "close_button_x", "pushed", "OVERLAY")
+    Single(button, "close_button_x", "hover_add", "HIGHLIGHT")
+    States(button, base, pushed)
+end
+
+-- The game shows and hides these textures by itself, so ours take their place
+Dress.Check = function(check)
+    if not check or not First(check) then return end
+    local art = ns.GetConfig("OptionsArt") or {}
+    for get, widget in pairs({
+        GetNormalTexture = "checkbox_unchecked", GetPushedTexture = "checkbox_unchecked",
+        GetCheckedTexture = "checkbox_checked", GetDisabledCheckedTexture = "checkbox_checked",
+    }) do
+        local t, e = check[get] and check[get](check), art[widget] and art[widget].base
+        if t and e then
+            t:SetTexture(C.SkinFile("options\\" .. widget .. "_base.tga"))
+            t:SetTexCoord(e.l, e.r, e.t, e.b)
+            t:SetDesaturated(get == "GetDisabledCheckedTexture")
+        end
+    end
+end
+
+Dress.Edit = function(edit)
+    if not edit or not First(edit) then return end
+    FadeKeys(edit, ART.edit)
+    -- The middle of the money boxes only has a global name
+    local name = edit:GetName()
+    if name then Fade(_G[name .. "Middle"]) end
+    Box(edit, 10, 3)
+end
+
+Dress.Dropdown = function(drop)
+    if not drop or not First(drop) then return end
+    Fade(drop.Background)
+    if drop.Arrow then
+        Fade(drop.Arrow)
+        LongArt(drop, "dropdown_box")
+    else
+        LongArt(drop, "action_btn_secondary")
+    end
+end
+
+Dress.Inset = function(inset)
+    if not inset or not First(inset) then return end
+    Fade(inset.Bg)
+    Fade(inset.NineSlice)
+    Box(inset, 14)
+end
+
+-- For art without a name of its own: everything drawn on the frame goes, and a box takes its place
+Dress.Plain = function(frame, edge, grow)
+    if not frame or not First(frame) then return end
+    FadeTextures(frame)
+    return Box(frame, edge or 12, grow)
+end
+
+Dress.Border = function(border)
+    if not border or not First(border) then return end
+    FadeKeys(border, ART.border)
+    Panel(border, border, 26, 0)
+end
+
+local function SyncTab(tab)
+    local t = tabs[tab]
+    if not t then return end
+    local on = tab.LeftActive:IsShown() and true or false
+    if t.on then t.on:SetShown(on) end
+    if t.off then t.off:SetShown(not on) end
+end
+
+local hooked
+local function HookTabs()
+    if hooked then return end
+    hooked = true
+    for _, name in ipairs({ "PanelTemplates_SelectTab", "PanelTemplates_DeselectTab", "PanelTemplates_SetDisabledTabState" }) do
+        if _G[name] then hooksecurefunc(name, SyncTab) end
+    end
+end
+
+Dress.Tab = function(tab)
+    if not tab or not First(tab) then return end
+    HookTabs()
+    FadeKeys(tab, ART.tab)
+    -- Tabs that hang under a window are taller than what shows. Their text sits high, and low on the chosen one
+    local function Plate(widget, top, bottom)
+        local plate = CreateFrame("Frame", nil, tab)
+        plate:SetFrameLevel(tab:GetFrameLevel())
+        plate:SetPoint("TOPLEFT", tab, "TOPLEFT", 1, -top)
+        plate:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -1, bottom)
+        return C.Long(plate, plate, widget, "base", "BACKGROUND")
+    end
+    local up = tab.isTabOnTop or tab.isTopTab
+    tabs[tab] = {
+        on = Plate("action_btn_primary", up and 1 or 5, up and 0 or 1),
+        off = Plate("action_btn_secondary", 1, up and 0 or 6),
+    }
+    if tab.SetTabSelected then hooksecurefunc(tab, "SetTabSelected", SyncTab) end
+    SyncTab(tab)
+end
+
+local function Stepper(button, arrow)
+    if not button then return end
+    Fade(button.Texture)
+    local t = button:CreateTexture(nil, "ARTWORK")
+    if not C.ApplyTexture(t, arrow) then return end
+    t:SetSize(14, 9)
+    t:SetPoint("CENTER")
+end
+
+Dress.Scroll = function(bar)
+    if not bar or not First(bar) then return end
+    local track, thumb = bar.Track, bar.Track.Thumb
+    FadeKeys(track, ART.pieces)
+    FadeKeys(thumb, ART.pieces)
+    local back = track:CreateTexture(nil, "BACKGROUND")
+    back:SetPoint("TOPLEFT", track, "TOPLEFT", 1, 0)
+    back:SetPoint("BOTTOMRIGHT", track, "BOTTOMRIGHT", -1, 0)
+    back:SetColorTexture(0, 0, 0, 0.45)
+    local grip = thumb:CreateTexture(nil, "OVERLAY")
+    grip:SetPoint("TOPLEFT", thumb, "TOPLEFT", 1, 0)
+    grip:SetPoint("BOTTOMRIGHT", thumb, "BOTTOMRIGHT", -1, 0)
+    C.PaintLine(grip)
+    local glow = thumb:CreateTexture(nil, "HIGHLIGHT")
+    glow:SetAllPoints(grip)
+    glow:SetColorTexture(1, 1, 1, 0.25)
+    Stepper(bar.Back, "skin/page_arrow_up")
+    Stepper(bar.Forward, "skin/page_arrow_down")
+end
+
+-- A medallion behind a round portrait
+Dress.Ring = function(window, portrait, level)
+    if not (window and portrait) or not First(portrait) then return end
+    local f = CreateFrame("Frame", nil, window)
+    f:SetFrameLevel(math.max(0, level))
+    f:SetPoint("CENTER", portrait, "CENTER")
+    f:SetSize(78, 78)
+    local ring = f:CreateTexture(nil, "ARTWORK", nil, -8)
+    ring:SetAllPoints(f)
+    C.ApplyTexture(ring, "skin/06_circular_medallion")
+end
+
+local function Title(fs)
+    if not (fs and fs.SetTextColor) then return end
+    local c = C.Color("title") or WHITE
+    fs:SetTextColor(c[1], c[2], c[3])
+end
+
+Dress.Window = function(window, portrait)
+    if not window or not First(window) then return end
+    Fade(window.NineSlice)
+    Fade(window.Bg)
+    Fade(window.TopTileStreaks)
+    Panel(window, window, 28, 5)
+    Title(window.TitleContainer and window.TitleContainer.TitleText)
+    Dress.Close(window.CloseButton)
+    Dress.Inset(window.Inset)
+    local box = window.PortraitContainer
+    if portrait and box and box.portrait then Dress.Ring(window, box.portrait, Below(box)) end
+end
+
+-- What each piece is, by the parts every template of the game gives it
+local function Piece(f)
+    local kind = f:GetObjectType()
+    if kind == "EditBox" then return Dress.Edit end
+    if kind == "CheckButton" then return f.Text and Dress.Check end
+    if f.LeftActive and f.RightActive then return Dress.Tab end
+    if f.Background and f.Text and (f.Arrow or f.ResetButton) then return Dress.Dropdown end
+    if kind == "Button" then return f.Left and f.Middle and f.Right and Dress.Button end
+    if f.Track and f.Track.Thumb then return Dress.Scroll end
+    if f.layoutType == "Dialog" then return Dress.Border end
+    if f.NineSlice and f.Bg then return f.TitleContainer and Dress.Window or Dress.Inset end
+end
+
+-- Goes over everything inside a window. The rows of a list are left alone: the game reuses them
+Dress.Inside = function(frame, depth)
+    depth = depth or 0
+    if depth > 7 or not Usable(frame) then return end
+    for _, child in ipairs({ frame:GetChildren() }) do
+        if not child:IsForbidden() then
+            local dress = not done[child] and Piece(child)
+            if dress then dress(child) end
+            if not child.ScrollTarget then Dress.Inside(child, depth + 1) end
+        end
+    end
+end
+
+Dress.Fade, Dress.First, Dress.Box, Dress.Panel = Fade, First, Box, Panel

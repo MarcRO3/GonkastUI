@@ -1330,6 +1330,19 @@ local function CharacterLook(self, page, col)
         function() return p.style end, function(v) p.style = v end, true))
 end
 
+local function BuildGameWindows(self, page, col)
+    local m = Group("Windows")
+    if not m then return end
+    local p = m.db.profile
+    page.reloads = true
+    for _, group in ipairs(m.GROUPS) do
+        local key = group[1]
+        col.Add(Toggle(self, page, group[2], function() return p[key] ~= false end,
+            function(v) p[key] = v; self:Refresh() end, true, group[3]))
+    end
+    Note(page, col, "The game's own windows with your skin. These need a reload to change.")
+end
+
 local function BuildHides(self, page, col)
     local m, cam = Group("Fader"), Group("Camera")
     if not m then return end
@@ -1504,7 +1517,7 @@ local PARTS = {
     { "Map and menus", { "Minimap", "Minimap" }, { "StatusBars", "Experience wheel" }, { "MicroMenu", "Menu buttons" },
         { "Tracker", "Quest tracker" }, { "WorldMap", "World map" }, { "GameMenu", "Game menu (Escape)" } },
     { "Windows", { "Bags", "Bags" }, { "Bank", "Bank", "Bags" }, { "Merchant", "Merchants", "Bags" }, { "Mail", "Mail", "Bags" },
-        { "Character", "Character", "Bags" } },
+        { "Character", "Character", "Bags" }, { "Windows", "Game windows" } },
     { "Loot, chat and the rest", { "Loot", "Loot" }, { "Dialogue", "Dialogue" }, { "Chat", "Chat" }, { "Tooltip", "Tooltips" },
         { "GroupAlerts", "Group alerts" }, { "MirrorTimers", "Breath and fatigue" }, { "PadAlert", "Controller notice" } },
 }
@@ -1586,6 +1599,7 @@ local THEMES = {
             { "Merchant", "Merchants", "Everything for sale at a glance. Needs Bags" },
             { "Mail", "Mail", "Your letters and what they bring. Needs Bags" },
             { "Character", "Character", "Your gear, what else fits, and your attributes. Needs Bags" } }, CharacterLook) },
+        { "game", "Game windows", BuildGameWindows, "Windows" },
         { "quests", "Quest tracker", BuildQuests, "Tracker" } } },
     { key = "loot", label = "Loot & dialogue", sub = "What you pick up and who talks to you", icon = "09_horseshoe", tabs = {
         { "loot", "Loot", BuildLoot, "Loot" }, { "dialogue", "Dialogue", BuildDialogue, "Dialogue" } } },

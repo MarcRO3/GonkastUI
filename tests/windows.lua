@@ -1,0 +1,274 @@
+-- Run from the root of the repository: lua5.1 tests/windows.lua
+-- Stand-ins for the game's windows, with the parts its templates give them. The game's frames are
+-- sealed: writing a field on one, or resizing, moving or showing it, fails the test.
+local failed = 0
+local function Check(name, ok)
+    if not ok then failed = failed + 1 end
+    print((ok and "ok    " or "FAIL  ") .. name)
+end
+
+local combat, sealed, broken = false, false, {}
+local LOCKED = { SetSize = true, SetWidth = true, SetHeight = true, SetPoint = true, ClearAllPoints = true, Show = true, Hide = true, SetShown = true, SetParent = true, SetScript = true, SetFrameLevel = true, EnableMouse = true }
+local API, real = {}, setmetatable({}, { __mode = "k" })
+local function Object(kind, parent)
+    local o, d = {}, { kind = kind, parent = parent, alpha = 1, shown = true, level = parent and real[parent].level + 1 or 5, kids = {}, regions = {}, hooks = {}, ours = sealed, keys = {} }
+    real[o] = d
+    return setmetatable(o, {
+        __index = function(_, k)
+            if d.keys[k] ~= nil then return d.keys[k] end
+            if LOCKED[k] and sealed and not d.ours then return function() broken[#broken + 1] = k end end
+            return API[k]
+        end,
+        __newindex = function(_, k, v)
+            if sealed and not d.ours then broken[#broken + 1] = "field " .. tostring(k) end
+            d.keys[k] = v
+        end,
+    })
+end
+local function Region(kind) return function(self, _, layer)
+    local t = Object(kind, self); real[t].layer = layer; table.insert(real[self].regions, t); return t
+end end
+API.CreateTexture, API.CreateFontString = Region("Texture"), Region("FontString")
+API.GetObjectType = function(s) return real[s].kind end
+API.IsForbidden = function(s) return real[s].forbidden or false end
+API.IsProtected = function(s) return real[s].protected or false end
+API.SetAlpha = function(s, a) real[s].alpha = a end
+API.SetShown = function(s, v) real[s].shown = v and true or false end
+API.Show = function(s) real[s].shown = true end
+API.Hide = function(s) real[s].shown = false end
+API.IsShown = function(s) return real[s].shown end
+API.IsEnabled = function(s) return not real[s].disabled end
+API.GetChildren = function(s) return unpack(real[s].kids) end
+API.GetRegions = function(s) return unpack(real[s].regions) end
+API.GetFrameLevel = function(s) return real[s].level end
+API.SetFrameLevel = function(s, v) real[s].level = v end
+API.GetWidth = function() return 120 end
+API.GetHeight = function() return 22 end
+API.GetName = function(s) return real[s].name end
+API.GetAtlas = function(s) return real[s].atlas end
+API.SetTexture = function(s, v) real[s].texture = v end
+API.SetBackdrop = function(s, v) real[s].backdrop = v end
+API.HookScript = function(s, k, fn) local h = real[s].hooks; h[k] = h[k] or {}; table.insert(h[k], fn) end
+API.SetScript = function(s, k, fn) real[s].hooks[k] = { fn } end
+for _, k in ipairs({ "SetPoint", "ClearAllPoints", "SetAllPoints", "SetSize", "SetWidth", "SetHeight", "SetTexCoord", "SetColorTexture", "SetVertexColor", "SetBlendMode", "SetDesaturated", "SetTextColor", "SetParent", "EnableMouse" }) do API[k] = function() end end
+for k in pairs({ GetNormalTexture = 1, GetPushedTexture = 1, GetDisabledTexture = 1, GetHighlightTexture = 1, GetCheckedTexture = 1, GetDisabledCheckedTexture = 1 }) do
+    API[k] = function(s) return real[s][k] end
+end
+local function Fire(s, script) for _, fn in ipairs(real[s].hooks[script] or {}) do fn(s) end end
+
+function CreateFrame(kind, name, parent)
+    local f = Object(kind, parent)
+    real[f].name = name
+    if parent then table.insert(real[parent].kids, f) end
+    if name then _G[name] = f end
+    return f
+end
+function InCombatLockdown() return combat end
+function hooksecurefunc(owner, name, fn)
+    if type(owner) == "string" then owner, name, fn = _G, owner, name end
+    local old = owner[name]
+    local new = function(...) old(...) fn(...) end
+    if real[owner] then real[owner].keys[name] = new else owner[name] = new end
+end
+local errors = 0
+function securecallfunction(fn, ...) if not pcall(fn, ...) then errors = errors + 1 end end
+issecretvalue = function() return false end
+local loaded = {}
+C_AddOns = { IsAddOnLoaded = function(name) return loaded[name] or false end }
+
+-- The game's templates
+local function Keys(f, ...) for _, k in ipairs({ ... }) do f[k] = f:CreateTexture() end return f end
+local function Button(parent, name, dialog)
+    local b = CreateFrame("Button", name, parent)
+    if not dialog then Keys(b, "Left", "Middle", "Right") end
+    real[b].GetNormalTexture, real[b].GetPushedTexture = b:CreateTexture(), b:CreateTexture()
+    return b
+end
+local function Edit(parent, name) return Keys(CreateFrame("EditBox", name, parent), "Left", "Middle", "Right") end
+local function Inset(parent) local f = Keys(CreateFrame("Frame", nil, parent), "Bg"); f.NineSlice = CreateFrame("Frame", nil, f); return f end
+local function Border(parent) local f = Keys(CreateFrame("Frame", nil, parent), "Bg", "TopEdge"); f.layoutType = "Dialog"; f.picture = f:CreateTexture(); return f end
+local function Window(name, parent)
+    local f = Keys(CreateFrame("Frame", name, parent), "Bg", "TopTileStreaks")
+    f.NineSlice = CreateFrame("Frame", nil, f)
+    f.PortraitContainer = Keys(CreateFrame("Frame", nil, f), "portrait")
+    f.TitleContainer = CreateFrame("Frame", nil, f); f.TitleContainer.TitleText = f.TitleContainer:CreateFontString()
+    f.CloseButton, f.Inset = Button(f, nil, true), Inset(f)
+    return f
+end
+local function Tab(parent)
+    local t = Keys(CreateFrame("Button", nil, parent), "Left", "Middle", "Right", "LeftActive", "MiddleActive", "RightActive", "LeftHighlight")
+    t.LeftActive:Hide()
+    return t
+end
+local function Scroll(parent)
+    local s = CreateFrame("Frame", nil, parent)
+    s.Track = Keys(CreateFrame("Frame", nil, s), "Begin", "Middle", "End")
+    s.Track.Thumb = Keys(CreateFrame("Button", nil, s.Track), "Begin", "Middle", "End")
+    s.Back, s.Forward = Keys(CreateFrame("Button", nil, s), "Texture"), Keys(CreateFrame("Button", nil, s), "Texture")
+    return s
+end
+
+local function Popup(i)
+    local p = CreateFrame("Frame", "StaticPopup" .. i)
+    p.BG = Keys(CreateFrame("Frame", nil, p), "Top", "Bottom")
+    p.CloseButton, p.ExtraButton = Button(p, nil, true), Button(p, nil, true)
+    p.ButtonContainer = CreateFrame("Frame", nil, p)
+    for n = 1, 4 do p.ButtonContainer["Button" .. n] = Button(p.ButtonContainer, nil, true) end
+    p.EditBox = CreateFrame("EditBox", nil, p); p.EditBox.NineSlice = CreateFrame("Frame", nil, p.EditBox)
+    p.MoneyInputFrame = CreateFrame("Frame", nil, p); p.gold = Edit(p.MoneyInputFrame, "Gold" .. i)
+end
+for i = 1, 4 do Popup(i) end
+function PanelTemplates_SelectTab(tab) real[tab.LeftActive].shown = true end
+function PanelTemplates_DeselectTab(tab) real[tab.LeftActive].shown = false end
+
+local friends = Window("FriendsFrame")
+FriendsFrameIcon = friends:CreateTexture()
+CreateFrame("Frame", "FriendsFrameBattlenetFrame", friends):CreateTexture()
+friends.tab, friends.scroll = Tab(friends), Scroll(friends)
+friends.list = CreateFrame("Frame", nil, friends); friends.list.ScrollTarget = CreateFrame("Frame", nil, friends.list)
+friends.row = Button(friends.list.ScrollTarget)
+friends.drop = Keys(CreateFrame("Button", nil, friends), "Background", "Arrow", "Text")
+friends.other = CreateFrame("Frame", nil, friends); friends.other.Border = Border(friends.other)
+friends.off = Button(friends); real[friends.off].disabled = true
+friends.forbidden = Button(friends); real[friends.forbidden].forbidden = true
+local locked = Button(friends); real[locked].protected = true
+local trade = Window("TradeFrame")
+trade.RecipientOverlay = Keys(CreateFrame("Frame", nil, trade), "portrait", "portraitFrame")
+Button(trade, "TradeFrameTradeButton")
+TradePlayerItem1NameFrame, TradePlayerItem1SlotTexture = trade:CreateTexture(), trade:CreateTexture()
+
+local function Alpha(o) return real[o].alpha end
+local function Ours(f) local n = 0; for _, k in ipairs(real[f].kids) do if real[k].ours then n = n + 1 end end return n end
+local function OurArt(f) local n = 0; for _, r in ipairs(real[f].regions) do if real[r].ours then n = n + 1 end end return n end
+
+-- A menu frame of the game's, which it lends to one menu after another
+local function Style(atlas) return { Generate = function(self)
+    real[self].regions = {}
+    local t = Object("Texture", self); real[t].ours, real[t].atlas = false, atlas
+    table.insert(real[self].regions, t); real[self].keys.bg = t
+end } end
+MenuStyle1Mixin, MenuStyle2Mixin = Style("common-dropdown-bg"), Style("common-dropdown-c-bg")
+
+-- The addon, with the real drawing helpers
+local ns, modules = { API = { IsSafeNumber = function(v) return type(v) == "number" end } }, {}
+local src = assert(io.open("Core/Canvas.lua")):read("*a")
+local function Cut(from, to) local a = assert(src:find(from, 1, true)); return src:sub(a, assert(src:find(to, a, true)) - 1) end
+local C = {}
+ns.Canvas = C
+local art
+ns.RegisterSkin = function(_, _, data) art = data end
+assert(loadfile("Layouts/Data/iron/OptionsArt.lua"))("GonkastUI", ns)
+ns.GetConfig = function() return art end
+C.SkinFile = function(f) return f end
+C.SkinTga = function(f) return f .. ".tga" end
+C.Color = function() return { 1, 1, 1 } end
+C.ShadowAlpha = function() return 1 end
+C.WINDOW_SHADOW = "shadow"
+C.ApplyTexture = function(t, key) t:SetTexture(key) return true end
+C.PaintLine = function(t) t:SetTexture("line") end
+C.SizePlate = function() end
+C.Plate = function(f) f.stone = f:CreateTexture() end
+assert(loadstring("local C, ns = ...\n" .. Cut("local LONG_CAP", "C.PaintLine = ")))(C, ns)
+ns.NewModule = function(_, name) modules[name] = {}; return modules[name] end
+assert(loadfile("Components/Windows/Kit.lua"))("GonkastUI", ns)
+assert(loadfile("Components/Windows/Windows.lua"))("GonkastUI", ns)
+local M = modules.Windows
+local events = {}
+M.RegisterEvent = function(_, e, fn) events[e] = fn end
+M.UnregisterEvent = function(_, e) events[e] = nil end
+
+-- Everything off
+M.db = { profile = {} }
+for _, g in ipairs(M.GROUPS) do M.db.profile[g[1]] = false end
+sealed = true
+M:OnEnable()
+Check("nothing changes with every group off", Alpha(StaticPopup1.BG.Top) == 1 and Alpha(friends.NineSlice) == 1 and Alpha(trade.NineSlice) == 1 and not events.ADDON_LOADED)
+
+-- One group at a time
+M.db.profile.popups = true
+M:OnEnable()
+Check("each group is on its own", Alpha(StaticPopup1.BG.Top) == 0 and Alpha(friends.NineSlice) == 1)
+Check("the popup's art is ours", Ours(StaticPopup1.BG) == 2 and Alpha(StaticPopup4.BG.Bottom) == 0)
+Check("nothing is added to the popup, which measures its children", Ours(StaticPopup1) == 0 and Ours(StaticPopup1.ButtonContainer) == 0)
+Check("popup buttons, text box and money box", OurArt(StaticPopup1.ButtonContainer.Button1) > 0 and Alpha(StaticPopup1.EditBox.NineSlice) == 0 and Alpha(StaticPopup1.gold.Left) == 0)
+local before = OurArt(StaticPopup1.ButtonContainer.Button1)
+
+for _, g in ipairs(M.GROUPS) do M.db.profile[g[1]] = true end
+combat = true
+M:OnEnable()
+Check("dressed only once", OurArt(StaticPopup1.ButtonContainer.Button1) == before and Ours(StaticPopup1.BG) == 2)
+Check("windows: frame, background and inset", Alpha(friends.NineSlice) == 0 and Alpha(friends.Bg) == 0 and Alpha(friends.Inset.Bg) == 0 and Ours(friends.Inset) == 1)
+Check("inside: scroll bar, drop-down, dialog", Alpha(friends.scroll.Track.Thumb.Middle) == 0 and Alpha(friends.drop.Arrow) == 0 and Alpha(friends.other.Border.TopEdge) == 0)
+Check("a dialog keeps its picture", Alpha(friends.other.Border.picture) == 1)
+Check("rows of a list are left alone", Alpha(friends.row.Left) == 1)
+Check("forbidden frames are left alone", Alpha(friends.forbidden.Left) == 1)
+Check("protected frames wait in combat", Alpha(locked.Left) == 1)
+combat = false
+Fire(friends, "OnShow")
+Check("and are dressed the next time the window opens", Alpha(locked.Left) == 0)
+
+local late = nil
+sealed = false; late = Button(friends); sealed = true
+Fire(friends, "OnShow")
+Check("what the game adds later is dressed too", Alpha(late.Left) == 0)
+
+local plates = {}
+for _, k in ipairs(real[friends.tab].kids) do if real[k].ours then plates[#plates + 1] = k end end
+local function On() return real[real[plates[1]].regions[1]].shown, real[real[plates[2]].regions[1]].shown end
+local a, b = On()
+PanelTemplates_SelectTab(friends.tab)
+local c, d = On()
+PanelTemplates_DeselectTab(friends.tab)
+local e, f = On()
+Check("tabs follow the game's", not a and b and c and not d and not e and f)
+
+local function Lit(btn) for _, r in ipairs(real[btn].regions) do if real[r].ours then return real[r].alpha end end end
+Check("a disabled button looks disabled", Lit(friends.off) < 1)
+real[friends.off].disabled = nil
+Fire(friends.off, "OnEnable")
+Check("and comes back", Lit(friends.off) == 1)
+
+Check("trade keeps its slots and loses the parchment", Alpha(TradePlayerItem1NameFrame) == 0 and Alpha(TradePlayerItem1SlotTexture) == 1 and Alpha(trade.RecipientOverlay.portraitFrame) == 0)
+Check("nothing is added to the other player's portrait, which measures its children", Ours(trade.RecipientOverlay) == 0 and OurArt(trade.RecipientOverlay) == 0)
+
+-- Menus
+sealed = false; local menu = CreateFrame("Frame"); sealed = true
+MenuStyle1Mixin.Generate(menu)
+local mine = real[menu].kids[1]
+Check("menus: ours in place of the game's", mine and Alpha(menu.bg) == 0 and real[mine].shown and real[mine].level == real[menu].level)
+Fire(mine, "OnHide")
+Check("hides when the menu closes", not real[mine].shown)
+MenuStyle2Mixin.Generate(menu)
+Check("the same frame lent again gets no second one", #real[menu].kids == 1 and real[mine].shown)
+
+-- Trainers load late
+Check("waits for the trainer window", events.ADDON_LOADED ~= nil)
+events.ADDON_LOADED(nil, "Blizzard_Something")
+sealed = false
+local trainer = Window("ClassTrainerFrame")
+trainer.BG, trainer.TrainButton = trainer:CreateTexture(), Button(trainer)
+trainer.ScrollBox = CreateFrame("Frame", nil, trainer)
+local row = CreateFrame("Button"); row.icon = row:CreateTexture(); real[row].GetNormalTexture = row:CreateTexture()
+local rows = {}
+trainer.ScrollBox.ScrollTarget, trainer.ScrollBox.Update = CreateFrame("Frame"), function() end
+trainer.ScrollBox.GetView = function() return true end
+trainer.ScrollBox.ForEachFrame = function(_, fn) for _, r in ipairs(rows) do fn(r) end end
+sealed = true
+events.ADDON_LOADED(nil, "Blizzard_TrainerUI")
+Check("dresses it when it loads, and stops listening", Alpha(trainer.NineSlice) == 0 and Alpha(trainer.BG) == 0 and not events.ADDON_LOADED)
+rows[1] = row
+trainer.ScrollBox:Update()
+trainer.ScrollBox:Update()
+Check("its rows, once each", Alpha(real[row].GetNormalTexture) == 0 and Ours(row) == 1)
+
+Check("no errors", errors == 0)
+Check("the game's frames were not written on, moved, resized or shown: " .. table.concat(broken, ", "), #broken == 0)
+
+-- A client without some of these windows
+errors = 0
+for _, name in ipairs({ "FriendsFrame", "AddFriendFrame", "TradeFrame", "StaticPopup1", "StaticPopup2", "StaticPopup3", "StaticPopup4", "MenuStyle1Mixin", "MenuStyle2Mixin", "ClassTrainerFrame" }) do _G[name] = nil end
+loaded.Blizzard_TrainerUI = true
+M:OnEnable()
+Check("missing windows are skipped", errors == 0)
+
+os.exit(failed == 0 and 0 or 1)

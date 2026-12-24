@@ -18,6 +18,8 @@ jobs:
         run: luacheck . -q
       - name: Skin tests
         run: lua5.1 tests/skins.lua
+      - name: Game windows tests
+        run: lua5.1 tests/windows.lua
       - name: Settings migration tests
         run: lua5.1 tests/migrations.lua
       - name: Mail tests

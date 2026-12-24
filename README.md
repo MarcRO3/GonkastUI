@@ -133,6 +133,12 @@ With Questie on, the GonkastUI tracker shows every quest Questie tracks, with it
 
 In `/gui`, Map, quests & bags, Quest tracker, you can turn this off or put the nearest quests first. The same page has a *Background* slider: a soft shade behind your quests, with or without Questie.
 
+## Game windows
+
+Some of the game's own windows wear your skin too: confirmation messages, menus, friends, trade and trainers. Only their look changes; the buttons are still the game's.
+
+In `/gui`, Map, quests & bags, Game windows, each group has its own switch. `/gui off Windows` turns them all off. It stands down when ElvUI, Aurora, NDui or Skinner are on.
+
 ## Action Combat Mode
 
 Works with Action Combat Mode (the `CombatMode` addon) with nothing to set up:
