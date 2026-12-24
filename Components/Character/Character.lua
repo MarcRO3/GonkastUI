@@ -650,6 +650,7 @@ Queue = function()
         Refresh()
     end)
 end
+P.Repaint = Queue
 
 local CLASS_LIFT = 0.12
 local function Title()

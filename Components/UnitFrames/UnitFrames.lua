@@ -514,7 +514,53 @@ M.AimPortraits = function()
     end
 end
 
-PaintPortrait = function(p, unit)
+local function PaintBack(p, unit)
+    if not p.portraitBg then return end
+    local ok, _, cls = pcall(UnitClass, unit)
+    local c = ok and API.IsSafeString(cls) and RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
+    if not c and p.reactionColor then
+        local rc = p.reactionColor
+        c = { r = rc[1], g = rc[2], b = rc[3] }
+    end
+    if p.portraitTextured then
+        if c then p.portraitBg:SetVertexColor(c.r, c.g, c.b) else p.portraitBg:SetVertexColor(0.3, 0.3, 0.3) end
+    elseif c then
+        p.portraitBg:SetColorTexture(1, 1, 1, 1)
+        p.portraitBg:SetGradient("VERTICAL", CreateColor(c.r * 0.22, c.g * 0.22, c.b * 0.22, 1),
+            CreateColor(c.r * 0.62, c.g * 0.62, c.b * 0.62, 1))
+    else
+        local dark = CreateColor(0.07, 0.07, 0.07, 1)
+        p.portraitBg:SetGradient("VERTICAL", dark, dark)
+    end
+end
+
+local function HasModel(m)
+    local ok, id = pcall(m.GetModelFileID, m)
+    return not ok or id ~= nil and id ~= 0
+end
+
+-- The model loads later: ask again once, and end up with the flat portrait if there is none.
+-- p.asked tells whether the portrait is still showing what these checks were for.
+local function WatchModel(p)
+    local m, ask = p.model, (p.asked or 0) + 1
+    p.asked = ask
+    if p.corner then
+        C_Timer.After(0.05, function()
+            if p.asked == ask and m:IsVisible() and UnitExists("target") and not HasModel(m) then
+                PaintPortrait(p, "target", true)
+            end
+        end)
+    end
+    C_Timer.After(0.6, function()
+        if p.asked ~= ask or not (p.portrait2D and m:IsShown() and UnitExists("target")) or HasModel(m) then return end
+        m.__gonkFlat = true
+        m:Hide()
+        p.portrait2D:Show()
+        pcall(SetPortraitTexture, p.portrait2D, "target", true)
+    end)
+end
+
+PaintPortrait = function(p, unit, again)
     local m = p.model
     if unit == "target" and not UnitExists("target") then
         if p.corner then return end
@@ -522,27 +568,15 @@ PaintPortrait = function(p, unit)
     end
     HookModelShow(p)
     HookModelLoaded(p)
-    if p.corner and unit == "target" and not p.__gonkRetry then
-        p.__gonkRetry = true
-        C_Timer.After(0.05, function()
-            local ok, id = pcall(m.GetModelFileID, m)
-            local loaded = ok and API.IsSafeNumber(id) and id > 0
-            if not loaded and m:IsVisible() and UnitExists("target") then PaintPortrait(p, "target") end
-            p.__gonkRetry = nil
-        end)
-        C_Timer.After(0.6, function()
-            if not (p.portrait2D and m:IsShown() and UnitExists("target") and p.portraitUnit == "target") then return end
-            local ok, id = pcall(m.GetModelFileID, m)
-            if ok and (id == nil or id == 0) then
-                m:Hide()
-                p.portrait2D:Show()
-                pcall(SetPortraitTexture, p.portrait2D, "target", true)
-            end
-        end)
+    if unit ~= "target" then
+        p.asked = (p.asked or 0) + 1
+    elseif not again then
+        WatchModel(p)
     end
     m:ClearModel()
     local flat = p.portrait2D
     local use2D = flat and unit ~= "player" and InGroupContent()
+    m.__gonkFlat = use2D or nil
     if flat then
         flat:SetShown(use2D and true or false)
         m:SetShown(not use2D)
@@ -559,28 +593,11 @@ PaintPortrait = function(p, unit)
         m:SetPosition(0, 0, 0)
     else
         m.__gonkFace = true
-        m:SetUnit(unit)
+        pcall(m.SetUnit, m, unit)
         AimFace(p)
     end
     p.portraitUnit = unit
-    if p.portraitBg then
-        local ok, _, cls = pcall(UnitClass, unit)
-        local c = ok and API.IsSafeString(cls) and RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
-        if not c and p.reactionColor then
-            local rc = p.reactionColor
-            c = { r = rc[1], g = rc[2], b = rc[3] }
-        end
-        if p.portraitTextured then
-            if c then p.portraitBg:SetVertexColor(c.r, c.g, c.b) else p.portraitBg:SetVertexColor(0.3, 0.3, 0.3) end
-        elseif c then
-            p.portraitBg:SetColorTexture(1, 1, 1, 1)
-            p.portraitBg:SetGradient("VERTICAL", CreateColor(c.r * 0.22, c.g * 0.22, c.b * 0.22, 1),
-                CreateColor(c.r * 0.62, c.g * 0.62, c.b * 0.62, 1))
-        else
-            local dark = CreateColor(0.07, 0.07, 0.07, 1)
-            p.portraitBg:SetGradient("VERTICAL", dark, dark)
-        end
-    end
+    PaintBack(p, unit)
 end
 
 local function SetLevelClass(fs, unit)
@@ -593,7 +610,7 @@ local function SetLevelClass(fs, unit)
     pcall(fs.SetText, fs, text)
 end
 
-local function UpdatePlayerInfo(p)
+local function UpdatePlayerInfo(p, sameFace)
     ColorPlayerHealth(p)
     if p.corner then
         if p.nameR then SetNameLevel(p.nameR, "player") end
@@ -606,7 +623,7 @@ local function UpdatePlayerInfo(p)
         end
         if p.nameR then SetLevelClass(p.nameR, "player") end
     end
-    UpdatePortrait(p)
+    if sameFace and p.portraitUnit then PaintBack(p, p.portraitUnit) else UpdatePortrait(p) end
     UpdateFactionBadge(p)
 end
 
@@ -914,7 +931,7 @@ local function UpdateTargetInfo(t, sameFace)
     C.SetFillColor(t.health.bar, c[1], c[2], c[3])
     if t.corner and t.model then
         t.reactionColor = c
-        if not sameFace then PaintPortrait(t, "target") end
+        if sameFace then PaintBack(t, "target") else PaintPortrait(t, "target") end
         UpdateTargetBadge(t)
     end
 
@@ -1426,13 +1443,16 @@ end
 local HEALTH_EVENTS = { UNIT_HEALTH = true, UNIT_MAXHEALTH = true, UNIT_HEAL_PREDICTION = true,
     UNIT_ABSORB_AMOUNT_CHANGED = true, UNIT_HEAL_ABSORB_AMOUNT_CHANGED = true }
 
+-- Only these change the 3D portrait. Loading it again for a new name or level makes it blink.
+local FACE_EVENTS = { UNIT_PORTRAIT_UPDATE = true, UNIT_MODEL_CHANGED = true }
+
 local function OnUnitEvent(self, event, unit)
     if unit == "player" then
         local p = self.player
         if HEALTH_EVENTS[event] then UpdatePlayerHealth(p)
         elseif event == "UNIT_POWER_FREQUENT" or event == "UNIT_MAXPOWER" or event == "UNIT_DISPLAYPOWER" then
             UpdatePlayerPower(p); UpdateCombo(p)
-        else UpdatePlayerInfo(p) end
+        else UpdatePlayerInfo(p, not FACE_EVENTS[event]) end
     elseif unit == "target" then
         if HEALTH_EVENTS[event] then UpdateTargetHealth(self.target)
         elseif event == "UNIT_POWER_FREQUENT" or event == "UNIT_MAXPOWER" or event == "UNIT_DISPLAYPOWER" then
@@ -1440,8 +1460,8 @@ local function OnUnitEvent(self, event, unit)
         elseif event == "UNIT_FLAGS" then
             UpdateTargetBadge(self.target)
         else
-            UpdateTargetInfo(self.target)
-            if event == "UNIT_PORTRAIT_UPDATE" or event == "UNIT_MODEL_CHANGED" then UpdatePortrait(self.player, true) end
+            UpdateTargetInfo(self.target, not FACE_EVENTS[event] and event ~= "UNIT_CONNECTION")
+            if FACE_EVENTS[event] then UpdatePortrait(self.player, true) end
         end
     elseif unit == "focus" or unit == "pet" then
         local s = self.small and self.small[unit]

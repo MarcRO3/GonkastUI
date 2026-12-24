@@ -24,3 +24,5 @@ jobs:
         run: lua5.1 tests/bags.lua
       - name: Tracker tests
         run: lua5.1 tests/tracker.lua
+      - name: Model tests
+        run: lua5.1 tests/models.lua
