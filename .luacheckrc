@@ -15,6 +15,9 @@ ignore = {
 files["Components/Chat/Glass"] = { ignore = { "211" } }
 files["Components/Chat/Glass/Modules/VersionCheck.lua"] = { ignore = { "511" } }
 
+-- The tests stand in for the game, so they set its functions
+files["tests"] = { ignore = { "1.." } }
+
 -- What the addon sets or changes
 globals = {
     "BINDING_HEADER_GONKASTUI", "BINDING_NAME_GONKASTUI_OPTIONS", "BINDING_NAME_GONKASTUI_PEEK",

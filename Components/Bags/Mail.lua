@@ -25,8 +25,8 @@ local LETTER, NOTE = "Interface\\Icons\\INV_Letter_15", "Interface\\Icons\\INV_M
 
 local V, K, Call
 local mails, rows, pals = {}, {}, {}
-local query, open, tab, job, sending, sent, waiting
-local Refresh, Queue, Show
+local query, open, tab, job, sending, sent, waiting, unsure
+local Refresh, Queue, Show, Send
 
 local function All(fn, ...)
     if type(fn) ~= "function" then return end
@@ -37,6 +37,12 @@ local Say = ns.WindowKit.Say
 
 local function Click() PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856) end
 local function NoTip() GameTooltip:Hide() end
+
+-- The game calls UpdateTooltip while the mouse stays on b, so the tooltip follows what b shows now
+local function Hover(b, fn)
+    b:SetScript("OnEnter", fn)
+    b.UpdateTooltip = fn
+end
 
 local function Tip(b, title, ...)
     GameTooltip:SetOwner(b, "ANCHOR_TOP")
@@ -72,48 +78,63 @@ local function Things(i, count)
     return out
 end
 
+-- Letters have no id. The ones with the same key (twins) are told apart by their order (nth),
+-- which only holds while there are as many of them.
 local function Read()
     wipe(mails)
+    local count = {}
     for i = 1, (GetInboxNumItems() or 0) do
         local m = Head(i)
         m.key, m.items = Key(m), Things(i, m.count)
         local words = { m.from, m.subject }
         for _, it in ipairs(m.items) do words[#words + 1] = it.name end
         m.search = table.concat(words, " "):lower()
+        count[m.key] = (count[m.key] or 0) + 1
+        m.nth = count[m.key]
         mails[i] = m
     end
+    for _, m in ipairs(mails) do m.twins = count[m.key] end
 end
 
 local function Find(want)
     if not want then return end
-    for d = 0, #mails do
-        for _, i in ipairs({ want.index - d, want.index + d }) do
-            if mails[i] and mails[i].key == want.key then return mails[i] end
-        end
+    for _, m in ipairs(mails) do
+        if m.key == want.key and m.nth == want.nth and m.twins == want.twins then return m end
     end
 end
 
+local function SameContents(a, b)
+    if a.money ~= b.money or #a.items ~= #b.items then return false end
+    for i, it in ipairs(a.items) do
+        local other = b.items[i]
+        if it.slot ~= other.slot or it.id ~= other.id or it.n ~= other.n then return false end
+    end
+    return true
+end
+
+-- The letter as it is in the mailbox right now, or nil if it changed since it was drawn.
+-- Everything that takes, pays, returns or deletes goes through here: a saved index can be another letter.
 local function Same(want)
     Read()
     local m = Find(want)
-    if m and m.money == want.money and #m.items == #want.items then return m end
-    for _, o in ipairs(mails) do
-        if o.key == want.key and o.money == want.money and #o.items == #want.items then return o end
-    end
+    if m and SameContents(m, want) then return m end
+    Queue()
 end
+
+local function Changed() Say("The mailbox changed. Try again.") end
 
 local function Room() return (Call(C_Container.CalculateTotalNumberOfFreeBagSlots) or 1) > 0 end
 
 local function Pay(want)
     local m = Same(want)
-    if not m then return end
+    if not m then return Changed() end
     if m.cod > (GetMoney() or 0) then return Say("You can't afford that.") end
     AutoLootMailItem(m.index)
 end
 
 local function Remove(want)
     local m = Same(want)
-    if not m then return end
+    if not m then return Changed() end
     open = nil
     DeleteInboxItem(m.index)
     Queue()
@@ -132,8 +153,17 @@ StaticPopupDialogs["GONKASTUI_MAIL_DELETE"] = {
     timeout = 0, exclusive = 1, showAlert = 1, hideOnEscape = 1, preferredIndex = 3,
 }
 
-local function TakeMail(m)
+StaticPopupDialogs["GONKASTUI_MAIL_AGAIN"] = {
+    text = "There was no answer to this letter, so it may have been sent already. Send it to %s again?",
+    button1 = ACCEPT or "Accept", button2 = CANCEL or "Cancel",
+    OnAccept = function() if V and V:IsShown() then Send(true) end end,
+    timeout = 0, exclusive = 1, showAlert = 1, hideOnEscape = 1, preferredIndex = 3,
+}
+
+local function TakeMail(want)
     if job then return end
+    local m = Same(want)
+    if not m then return end
     if m.cod > 0 then
         if m.cod > (GetMoney() or 0) then return Say("You can't afford that.") end
         return StaticPopup_Show("GONKASTUI_MAIL_PAY", K.Money(m.cod, 3), m.from, m)
@@ -145,8 +175,10 @@ local function TakeMail(m)
     end
 end
 
-local function TakeItem(m, it)
+local function TakeItem(want, it)
     if job then return end
+    local m = Same(want)
+    if not m then return end
     if m.cod > 0 then return TakeMail(m) end
     TakeInboxItem(m.index, it.slot)
     Click()
@@ -247,7 +279,7 @@ local function Paint(b, it)
 end
 
 local function ItemTip(b)
-    if not (b.mail and b.it) then return end
+    if not (b.mail and b.it) then return NoTip() end
     K.TipBeside(b, V)
     GameTooltip:SetInboxItem(b.mail.index, b.it.slot)
     if b.mail.cod > 0 then GameTooltip:AddLine("Costs " .. K.Money(b.mail.cod, 3), K.RED[1], K.RED[2], K.RED[3]) end
@@ -292,7 +324,7 @@ end
 
 local function RowTip(b)
     local m = b.mail
-    if not m then return end
+    if not m then return NoTip() end
     K.TipBeside(b, V)
     GameTooltip:AddLine(m.subject ~= "" and m.subject or m.from, 1, 1, 1, true)
     for _, it in ipairs(m.items) do
@@ -330,11 +362,11 @@ local function MakeRow(i)
     for k = 1, MINIS do
         local s = Slot(b, MINI)
         s:SetScript("OnClick", ItemClick)
-        s:SetScript("OnEnter", ItemTip)
+        Hover(s, ItemTip)
         b.minis[k] = s
     end
     b:SetScript("OnClick", RowClick)
-    b:SetScript("OnEnter", RowTip)
+    Hover(b, RowTip)
     b:SetScript("OnLeave", NoTip)
     return b
 end
@@ -478,8 +510,9 @@ local function Letter()
 end
 
 local function Drop()
-    local m = open
-    if not m or job then return end
+    if not open or job then return end
+    local m = Same(open)
+    if not m then return end
     Click()
     if not InboxItemCanDelete(m.index) then
         open = nil
@@ -494,9 +527,10 @@ local function Drop()
 end
 
 local function Report()
-    if not open then return end
-    local info = Call(function() return ReportInfo:CreateMailReportInfo(Enum.ReportType.Mail, open.index) end)
-    if info then pcall(ReportFrame.InitiateReport, ReportFrame, info, open.from) end
+    local m = open and Same(open)
+    if not m then return end
+    local info = Call(function() return ReportInfo:CreateMailReportInfo(Enum.ReportType.Mail, m.index) end)
+    if info then pcall(ReportFrame.InitiateReport, ReportFrame, info, m.from) end
 end
 
 local function Trim(e) return strtrim(e:GetText() or "") end
@@ -640,7 +674,7 @@ local function PalClick(b, mouse)
 end
 
 local function PalTip(b)
-    if b.person and (b.person.recent or b.person.mine) then Tip(b, b.person.name, "Right-click: forget") end
+    if b.person and (b.person.recent or b.person.mine) then Tip(b, b.person.name, "Right-click: forget") else NoTip() end
 end
 
 local function Pals()
@@ -654,7 +688,7 @@ local function Pals()
             b.sub:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 12, 6)
             b.name:SetWidth(ROW_W - 24)
             b:SetScript("OnClick", PalClick)
-            b:SetScript("OnEnter", PalTip)
+            Hover(b, PalTip)
             b:SetScript("OnLeave", NoTip)
             pals[i] = b
         end
@@ -839,18 +873,26 @@ local function Whole(name)
     return found or name
 end
 
+-- What was typed, to know whether the form still holds the letter that got no answer.
+-- Not the attachments nor the COD choice that depends on them: the game empties those by itself.
+local function Draft()
+    local S = V.send
+    return table.concat({ Trim(S.to):lower(), Trim(S.subject), S.message:GetText() or "", Copper() }, "\1")
+end
+
 local function Wait()
-    local ask = {}
+    local ask, draft = {}, Draft()
     waiting = ask
     C_Timer.After(PATIENCE, function()
         if waiting ~= ask or not sending then return end
+        unsure = { name = sending, draft = draft }
         sending, waiting = nil, nil
         Say(Surnames() and "No answer. Write the full name, with the surname." or "No answer. Check the name.")
         Queue()
     end)
 end
 
-local function Send()
+Send = function(again)
     if sending then return end
     local S, items = V.send, Outgoing()
     local to, copper = Trim(S.to), Copper()
@@ -867,6 +909,8 @@ local function Send()
         if copper == 0 then return Say("Set how much to ask for.") end
         if copper > (MAX_COD_AMOUNT or 10000) * 10000 then return Say("That is more than you can ask for.") end
     end
+    if again ~= true and unsure and unsure.draft == Draft() then return StaticPopup_Show("GONKASTUI_MAIL_AGAIN", to) end
+    unsure = nil
     SetSendMailCOD(0)
     SetSendMailMoney(0)
     if copper > 0 then
@@ -890,10 +934,13 @@ local function Remember(name)
 end
 
 local function Sent()
-    if not sending then return end
-    local name = Remember(sending)
-    sending = nil
-    Clear()
+    local late = not sending and unsure or nil
+    if not (sending or late) then return end
+    local name = Remember(sending or late.name)
+    local mine = not late or late.draft == Draft()
+    sending, unsure = nil, nil
+    StaticPopup_Hide("GONKASTUI_MAIL_AGAIN")
+    if mine then Clear() end
     Refresh()
     sent = name
     Foot()
@@ -963,12 +1010,14 @@ local function BuildLetter()
         local s = Slot(b, BIG)
         s:SetScript("OnClick", function(self)
             if self.keep then
-                Call(TakeInboxTextItem, self.mail.index)
+                local m = not job and Same(self.mail)
+                if not m then return end
+                Call(TakeInboxTextItem, m.index)
                 return Click()
             end
             ItemClick(self)
         end)
-        s:SetScript("OnEnter", function(self)
+        Hover(s, function(self)
             if self.keep then return Tip(self, "Keep a copy", "Puts this letter in your bags.") end
             ItemTip(self)
         end)
@@ -982,7 +1031,9 @@ local function BuildLetter()
     L.cash:SetScript("OnClick", function()
         if not open or job then return end
         if open.cod > 0 then return TakeMail(open) end
-        TakeInboxMoney(open.index)
+        local m = Same(open)
+        if not m then return end
+        TakeInboxMoney(m.index)
         Click()
     end)
     L.cash:SetScript("OnEnter", function(self)
@@ -1151,8 +1202,8 @@ local function BuildSend()
             ClickSendMailItemButton(i, true)
         end)
         s:SetScript("OnReceiveDrag", Put)
-        s:SetScript("OnEnter", function(self)
-            if not self.it then return end
+        Hover(s, function(self)
+            if not self.it then return NoTip() end
             K.TipBeside(self, V)
             GameTooltip:SetSendMailItem(i)
             GameTooltip:AddLine("Click: take it out", 1, 0.82, 0)
@@ -1224,7 +1275,7 @@ local function Build()
     V:SetScript("OnShow", function()
         K.ApplyScale()
         K.Beside(V, M.db.profile.point)
-        open, sending = nil, nil
+        open, sending, unsure = nil, nil, nil
         V.tabs[2]:SetShown(not (GameLimitedMode_IsActive and Call(GameLimitedMode_IsActive)))
         V.inbox.Top()
         V.people.Top()
@@ -1234,6 +1285,7 @@ local function Build()
         Stop()
         StaticPopup_Hide("GONKASTUI_MAIL_PAY")
         StaticPopup_Hide("GONKASTUI_MAIL_DELETE")
+        StaticPopup_Hide("GONKASTUI_MAIL_AGAIN")
         V.edit:SetText("")
         V.edit:ClearFocus()
         Clear()
@@ -1274,10 +1326,10 @@ M.OnEnable = function()
         if event == "SECURE_TRANSFER_CONFIRM_SEND_MAIL" then waiting = nil return end
         if event == "MAIL_SUCCESS" and job then job.n = 0 end
         if event == "MAIL_FAILED" then
-            sending = nil
+            sending, unsure = nil, nil
             if job and id then job.failed[id] = true end
         elseif event == "SECURE_TRANSFER_CANCEL" then
-            sending = nil
+            sending, unsure = nil, nil
         elseif event == "MAIL_OPEN_ALL_CANCELED" or event == "SECURE_TRANSFER_CONFIRM_TAKE_MAIL_MONEY" then
             Stop()
         end

@@ -126,11 +126,19 @@ local function Header(F, name, texture, moved, search)
     head:EnableMouse(true)
     if Pad then Pad.Pass(head) end
     head:RegisterForDrag("LeftButton")
-    head:SetScript("OnDragStart", function() F:StartMoving() end)
-    head:SetScript("OnDragStop", function()
+    local moving
+    local function Drop()
+        if not moving then return end
+        moving = nil
         F:StopMovingOrSizing()
         moved({ "BOTTOMLEFT", "BOTTOMLEFT", F:GetLeft(), F:GetBottom() })
+    end
+    head:SetScript("OnDragStart", function()
+        moving = true
+        F:StartMoving()
     end)
+    head:SetScript("OnDragStop", Drop)
+    head:SetScript("OnHide", Drop)
     local orb = head:CreateTexture(nil, "ARTWORK")
     orb:SetSize(46, 46)
     orb:SetPoint("LEFT", head, "LEFT", 8, -3)
