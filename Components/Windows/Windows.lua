@@ -6,7 +6,7 @@ M.standDowns = { "ElvUI", "Aurora", "NDui", "Skinner" }
 M.defaults = { profile = { popups = true, menus = true, friends = true, trade = true, trainer = true,
     prompts = true, guild = true, inspect = true, macros = true, dressup = true, collections = true,
     auction = true, addons = true, clock = true, character = true, spells = true, professions = true,
-    finder = true, achievements = true, calendar = true } }
+    options = true, finder = true, achievements = true, calendar = true } }
 
 local C = ns.Canvas
 local Dress = ns.Dress
@@ -793,6 +793,70 @@ local function Calendar()
     end)
 end
 
+local function OptionCategory(row)
+    if row.Toggle then
+        Dress.Lit(row, row.Texture, "Options_List_Active", "UpdateStateInternal")
+    else
+        Dress.Row(row, row.Background)
+    end
+end
+
+local function OptionRow(row)
+    if not Dress.First(row) then return end
+    local function Go()
+        Dress.Section(row)
+        Dress.Inside(row)
+    end
+    -- The quality of the graphics: a frame with two tabs on its edge, which stay over it
+    if row.BaseTab and row.NineSlice then
+        local box = Dress.Plain(row.NineSlice, 14)
+        if box then box:SetFrameLevel(row:GetFrameLevel()) end
+    end
+    -- The keys of a section come and go each time the row is lent to another
+    if row.bindingsPool and row.Init then hooksecurefunc(row, "Init", Go) end
+    Go()
+end
+
+-- The pages other addons add are theirs, so nothing goes over the whole window
+local function GameOptions()
+    local frame = SettingsPanel
+    if frame then
+        local side, main = frame.CategoryList, frame.Container
+        local list = main and main.SettingsList
+        local Categories, Options = Rows(side and side.ScrollBox, OptionCategory), Rows(list and list.ScrollBox, OptionRow)
+        OnOpen(frame, function()
+            if Dress.First(frame) then
+                -- The title is one more piece of the border
+                if frame.NineSlice then
+                    Dress.FadeTextures(frame.NineSlice)
+                    Dress.Title(frame.NineSlice.Text)
+                end
+                Dress.Fade(frame.Bg)
+                Dress.FadeAtlas(frame, "Options_InnerFrame")
+                Dress.Panel(frame, frame, 28, 5)
+                if side then Dress.Box(side, 14, 6) end
+                if main then Dress.Box(main, 14, 6) end
+            end
+            Dress.Close(frame.ClosePanelButton)
+            Dress.Tab(frame.GameTab)
+            Dress.Tab(frame.AddOnsTab)
+            Dress.Button(frame.ApplyButton, true)
+            Dress.Button(frame.CloseButton)
+            Dress.Edit(frame.SearchBox)
+            if side then Dress.Inside(side) end
+            if list then Dress.Inside(list) end
+            Categories()
+            Options()
+        end)
+    end
+    if QuickKeybindFrame then
+        OnOpen(QuickKeybindFrame, function(dialog)
+            Dress.Button(dialog.OkayButton, true)
+            Dress.Inside(dialog)
+        end)
+    end
+end
+
 -- Key, name, description, and then what dresses it and the part of the game to wait for. A group can have more than one
 M.GROUPS = {
     { "popups", "Confirmation messages", "Delete, leave the group, accept a summon...", Popups },
@@ -809,6 +873,7 @@ M.GROUPS = {
     { "collections", "Collections", "Mounts, pets, toys, heirlooms and appearances", Collections, "Blizzard_Collections" },
     { "auction", "Auction house", "Buying, selling and your auctions", Auction, "Blizzard_AuctionHouseUI" },
     { "addons", "Addon list", "The list opened from the game menu", Addons },
+    { "options", "Game options", "The game's own options and its quick keybinding", GameOptions },
     { "spells", "Spellbook and talents", "The spellbook, the talents and their saved builds", Spells, "Blizzard_PlayerSpells" },
     { "professions", "Professions", "Recipes, crafting orders and the professions book", Professions, "Blizzard_Professions",
         ProfessionsBook, "Blizzard_ProfessionsBook", Orders, "Blizzard_ProfessionsCustomerOrders" },

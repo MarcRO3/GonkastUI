@@ -135,7 +135,7 @@ In `/gui`, Map, quests & bags, Quest tracker, you can turn this off or put the n
 
 ## Game windows
 
-Some of the game's own windows wear your skin too: confirmation messages, menus, friends, trade, trainers, the character tabs (reputation, skills, PvP, currency, statistics), ready and role checks, guild and communities, inspect, macros, the dressing room, the spellbook and talents, professions and crafting orders, the group finder, achievements (Legacy in WoW Forever), the calendar, collections, the auction house, the addon list and the clock. Only their look changes; the buttons are still the game's.
+Some of the game's own windows wear your skin too: confirmation messages, menus, friends, trade, trainers, the character tabs (reputation, skills, PvP, currency, statistics), ready and role checks, guild and communities, inspect, macros, the dressing room, the spellbook and talents, professions and crafting orders, the group finder, achievements (Legacy in WoW Forever), the calendar, the game's options, collections, the auction house, the addon list and the clock. Only their look changes; the buttons are still the game's.
 
 In `/gui`, Map, quests & bags, Game windows, each group has its own switch. `/gui off Windows` turns them all off. It stands down when ElvUI, Aurora, NDui or Skinner are on.
 

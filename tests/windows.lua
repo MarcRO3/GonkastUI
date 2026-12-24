@@ -54,7 +54,7 @@ API.SetBackdrop = function(s, v) real[s].backdrop = v end
 API.SetBackdropBorderColor = function(s, r) real[s].color = r end
 API.HookScript = function(s, k, fn) local h = real[s].hooks; h[k] = h[k] or {}; table.insert(h[k], fn) end
 API.SetScript = function(s, k, fn) real[s].hooks[k] = { fn } end
-for _, k in ipairs({ "SetPoint", "ClearAllPoints", "SetAllPoints", "SetSize", "SetWidth", "SetHeight", "SetTexCoord", "SetColorTexture", "SetVertexColor", "SetBlendMode", "SetDesaturated", "SetTextColor", "SetParent", "EnableMouse" }) do API[k] = function() end end
+for _, k in ipairs({ "SetPoint", "ClearAllPoints", "SetAllPoints", "SetSize", "SetWidth", "SetHeight", "SetTexCoord", "SetColorTexture", "SetVertexColor", "SetBlendMode", "SetDesaturated", "SetTextColor", "SetParent", "EnableMouse", "SetDrawLayer" }) do API[k] = function() end end
 for k in pairs({ GetNormalTexture = 1, GetPushedTexture = 1, GetDisabledTexture = 1, GetHighlightTexture = 1, GetCheckedTexture = 1, GetDisabledCheckedTexture = 1 }) do
     API[k] = function(s) return real[s][k] end
 end
@@ -553,6 +553,82 @@ sealed = false
 Check("group finder of Retail", Alpha(pve.NineSlice) == 0 and Alpha(PVEFrameBlueBg) == 0 and Alpha(pve.shadows.left) == 0 and Ours(LFGListFrame.SearchPanel.RefreshButton) == 1
     and OurArt(LFGListFrame.SearchPanel.SignUpButton) > 0 and Alpha(ask.Border.TopEdge) == 0 and OurArt(ask.AcceptButton) > 0)
 
+-- The game's options
+local panel = Keys(CreateFrame("Frame", "SettingsPanel"), "inner")
+real[panel.inner].atlas = "Options_InnerFrame"
+panel.Bg, panel.NineSlice = CreateFrame("Frame", nil, panel), Keys(CreateFrame("Frame", nil, panel), "TopEdge")
+panel.NineSlice.Text = panel.NineSlice:CreateFontString()
+panel.ClosePanelButton, panel.ApplyButton, panel.CloseButton, panel.SearchBox = Button(panel, nil, true), Button(panel), Button(panel), Edit(panel)
+local function Minimal(parent)
+    local t = Keys(CreateFrame("Button", nil, parent), "Left", "Middle", "Right")
+    t.selectedLeftTexture, t.selected = "Options_Tab_Active_Left", false
+    t.OnSelected = function() end
+    return t
+end
+panel.GameTab, panel.AddOnsTab = Minimal(panel), Minimal(panel)
+panel.GameTab.selected = true
+panel.CategoryList, panel.Container = CreateFrame("Frame", nil, panel), CreateFrame("Frame", nil, panel)
+local kindTitle, first, second = Keys(CreateFrame("Frame"), "Background"), Keys(CreateFrame("Button"), "Texture"), Keys(CreateFrame("Button"), "Texture")
+for i, row in ipairs({ first, second }) do
+    row.Toggle, row.UpdateStateInternal = CreateFrame("Button", nil, row), function() end
+    real[row.Texture].shown, real[row.Texture].atlas = i == 1, "Options_List_Active"
+end
+List(panel.CategoryList, kindTitle, first, second)
+panel.Container.SettingsCanvas = CreateFrame("Frame", nil, panel.Container)
+local foreign = Button(panel.Container.SettingsCanvas)
+local values = CreateFrame("Frame", nil, panel.Container); panel.Container.SettingsList = values
+values.Header = CreateFrame("Frame", nil, values); values.Header.DefaultsButton = Button(values.Header)
+local line = CreateFrame("Frame")
+line.box = Keys(CreateFrame("CheckButton", nil, line), "HoverBackground"); real[line.box].GetCheckedTexture = line.box:CreateTexture()
+line.sliding = CreateFrame("Frame", nil, line); line.sliding.Slider = Keys(CreateFrame("Slider", nil, line.sliding), "Left", "Middle", "Right", "Thumb")
+line.next = Keys(CreateFrame("Button", nil, line), "Background", "Icon"); line.next.normalAtlas = "common-dropdown-icon-next"
+local keys = CreateFrame("Frame"); keys.Button = Keys(CreateFrame("Button", nil, keys), "Left", "Right", "nameless")
+real[keys.Button.Right].atlas = "Options_ListExpand_Right"
+keys.EvaluateVisibility, keys.bindingsPool = function() end, {}
+local function KeyButton() local b = Keys(CreateFrame("Button", nil, keys), "TopLeft", "MiddleMiddle"); real[b].GetHighlightTexture = b:CreateTexture() return b end
+keys.one = KeyButton()
+keys.Init = function() sealed = false; keys.two = KeyButton(); sealed = true end
+local quality = CreateFrame("Frame"); quality.NineSlice = Keys(CreateFrame("Frame", nil, quality), "TopEdge")
+quality.BaseTab, quality.RaidTab = Minimal(quality), Minimal(quality)
+List(values, line, keys, quality)
+local quick = CreateFrame("Button", "QuickKeybindFrame"); quick.BG, quick.OkayButton = Border(quick), Button(quick)
+sealed = true
+for _, g in ipairs(M.GROUPS) do if g[1] == "options" then g[4]() end end
+sealed = false
+Check("options: the frame goes, its title stays", Alpha(panel.Bg) == 0 and Alpha(panel.inner) == 0 and Alpha(panel.NineSlice) == 1 and Alpha(panel.NineSlice.TopEdge) == 0 and Alpha(panel.NineSlice.Text) == 1)
+Check("options: boxes and buttons", Ours(panel.CategoryList) == 1 and Ours(panel.Container) == 1 and OurArt(panel.ApplyButton) > 0 and OurArt(panel.CloseButton) > 0 and Ours(panel.SearchBox) == 1 and OurArt(values.Header.DefaultsButton) > 0)
+Check("options: nothing on the pages of other addons", OurArt(foreign) == 0 and Alpha(foreign.Left) == 1)
+-- The plates of a tab: first the chosen one, then the other
+local function Chosen(tab) return Mine(tab, 1).regions[1] and real[Mine(tab, 1).regions[1]].shown, real[Mine(tab, 2).regions[1]].shown end
+local a, b = Chosen(panel.GameTab); local c, d = Chosen(panel.AddOnsTab)
+Check("options: the tab that is open", Alpha(panel.GameTab.Left) == 0 and a and not b and not c and d)
+sealed = true; real[panel.AddOnsTab].keys.selected = true; panel.AddOnsTab:OnSelected(true); sealed = false
+c, d = Chosen(panel.AddOnsTab)
+Check("options: and changing it", c and not d)
+Check("options: categories, only the chosen one lit", Alpha(kindTitle.Background) == 0 and Ours(kindTitle) == 1 and Alpha(first.Texture) == 0 and Mine(first).shown and not Mine(second).shown)
+sealed = true; real[second.Texture].shown, real[second.Texture].atlas = true, "Options_List_Hover"; second:UpdateStateInternal(); sealed = false
+local hovered = Mine(second).shown
+sealed = true; real[second.Texture].atlas = "Options_List_Active"; second:UpdateStateInternal(); sealed = false
+Check("options: the cursor does not choose a category, a click does", not hovered and Mine(second).shown)
+Check("options: check, slider and arrows", tostring(real[real[line.box].GetCheckedTexture].texture):find("checkbox_checked") and Alpha(line.sliding.Slider.Left) == 0
+    and Ours(line.sliding.Slider) == 1 and tostring(real[line.sliding.Slider.Thumb].texture):find("slider_knob") and Alpha(line.next.Background) == 0 and Alpha(line.next.Icon) == 1 and Ours(line.next) == 1)
+local function Arrows()
+    local up, down
+    for _, r in ipairs(real[keys.Button].regions) do
+        if real[r].texture == "skin/page_arrow_up" then up = real[r].shown elseif real[r].texture == "skin/page_arrow_down" then down = real[r].shown end
+    end
+    return up, down
+end
+local up, down = Arrows()
+Check("options: a folded section", Alpha(keys.Button.nameless) == 0 and Ours(keys.Button) == 1 and not up and down)
+sealed = true; real[keys.Button.Right].atlas = "Options_ListExpand_Right_Expanded"; keys:EvaluateVisibility(true); sealed = false
+up, down = Arrows()
+Check("options: and unfolded", up and not down)
+sealed = true; keys:Init(); sealed = false
+Check("options: keys, also the ones that come later", Alpha(keys.one.TopLeft) == 0 and Ours(keys.one) == 1 and Alpha(real[keys.one].GetHighlightTexture) == 1 and Ours(keys.two) == 1)
+Check("options: quality of the graphics", Alpha(quality.NineSlice.TopEdge) == 0 and Mine(quality.NineSlice).level == real[quality].level and Ours(quality.BaseTab) == 2)
+Check("quick keybinding", Alpha(quick.BG.TopEdge) == 0 and OurArt(quick.OkayButton) > 0)
+
 local clock = Window("TimeManagerFrame"); TimeManagerGlobe = clock:CreateTexture()
 CreateFrame("Frame", "StopwatchFrame"):CreateTexture()
 Load("Blizzard_TimeManager")
@@ -568,7 +644,7 @@ for _, name in ipairs({ "FriendsFrame", "AddFriendFrame", "TradeFrame", "StaticP
     "CharacterFrame", "PaperDollFrame", "ReputationFrame", "CurrencyTransferLog", "StackSplitFrame", "ReadyCheckListenerFrame", "LFDRoleCheckPopup", "CommunitiesFrame", "CommunitiesGuildLogFrame", "InspectFrame", "MacroFrame",
     "MacroPopupFrame", "DressUpFrame", "CollectionsJournal", "AuctionHouseFrame", "AddonList", "TimeManagerFrame", "StopwatchFrame",
     "PlayerSpellsFrame", "ClassTalentLoadoutCreateDialog", "ProfessionsFrame", "ProfessionsBookFrame", "ProfessionsCustomerOrdersFrame",
-    "LFGParentFrame", "PVEFrame", "LFGListInviteDialog", "AchievementFrame", "LegacySystemFrame", "CalendarFrame" }) do _G[name] = nil end
+    "LFGParentFrame", "PVEFrame", "LFGListInviteDialog", "AchievementFrame", "LegacySystemFrame", "CalendarFrame", "SettingsPanel", "QuickKeybindFrame" }) do _G[name] = nil end
 for _, g in ipairs(M.GROUPS) do for i = 5, #g, 2 do loaded[g[i]] = true end end
 M:OnEnable()
 Check("missing windows are skipped", errors == 0)

@@ -26,6 +26,9 @@ local ART = {
         "Left", "Middle", "Right", "LeftActive", "MiddleActive", "RightActive",
         "LeftHighlight", "MiddleHighlight", "RightHighlight",
     },
+    key = {
+        "TopLeft", "TopRight", "BottomLeft", "BottomRight", "TopMiddle", "MiddleLeft", "MiddleRight", "BottomMiddle", "MiddleMiddle",
+    },
     pieces = { "Begin", "Middle", "End" },
     border = {
         "Bg", "Center", "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner",
@@ -315,7 +318,10 @@ end
 local function SyncTab(tab)
     local t = tabs[tab]
     if not t then return end
-    local on = tab.LeftActive:IsShown() and true or false
+    -- The ones of the options window change their picture instead of showing another
+    local on = tab.selected
+    if tab.LeftActive then on = tab.LeftActive:IsShown() end
+    on = on and true or false
     if t.on then t.on:SetShown(on) end
     if t.off then t.off:SetShown(not on) end
 end
@@ -343,15 +349,22 @@ Dress.Tab = function(tab)
         return C.Long(plate, plate, widget, "base", "BACKGROUND")
     end
     local up = tab.isTabOnTop or tab.isTopTab
-    tabs[tab] = {
-        on = Plate("action_btn_primary", up and 1 or 5, up and 0 or 1),
-        off = Plate("action_btn_secondary", 1, up and 0 or 6),
-    }
+    if tab.selectedLeftTexture then
+        -- Much taller than what shows, with the text at the bottom
+        tabs[tab] = { on = Plate("action_btn_primary", 13, 0), off = Plate("action_btn_secondary", 15, 0) }
+        hooksecurefunc(tab, "OnSelected", SyncTab)
+    else
+        tabs[tab] = {
+            on = Plate("action_btn_primary", up and 1 or 5, up and 0 or 1),
+            off = Plate("action_btn_secondary", 1, up and 0 or 6),
+        }
+    end
     if tab.SetTabSelected then hooksecurefunc(tab, "SetTabSelected", SyncTab) end
     SyncTab(tab)
 end
 
--- What has a bright border when it is the chosen one. Tabs with only an icon: the icon is the game's; the chosen one has a bright border
+-- What has a bright border when it is the chosen one.
+-- Tabs with only an icon: the icon is the game's; the chosen one has a bright border
 local sides = setmetatable({}, { __mode = "k" })
 local function SyncSide(tab)
     local box = sides[tab]
@@ -397,6 +410,19 @@ Dress.Choice = function(row)
     SyncSide(row)
 end
 
+-- Where only the chosen one has a picture: ours shows with it. The light of the cursor was the same picture
+Dress.Lit = function(row, art, atlas, method)
+    if not art or not First(row) then return end
+    Fade(art)
+    Glow(row)
+    local box = Box(row, 8)
+    local c = C.Color("title") or WHITE
+    box:SetBackdropBorderColor(c[1], c[2], c[3])
+    local function Sync() box:SetShown(art:IsShown() and art:GetAtlas() == atlas) end
+    if row[method] then hooksecurefunc(row, method, Sync) end
+    Sync()
+end
+
 -- The small ones of the guild window: the game already lights the chosen one
 Dress.IconTab = function(tab)
     if not tab or not First(tab) then return end
@@ -413,6 +439,64 @@ local function Stepper(button, arrow)
     if not C.ApplyTexture(t, arrow) then return end
     t:SetSize(14, 9)
     t:SetPoint("CENTER")
+end
+
+-- The titles of the options that fold what is under them. The arrow was part of their art
+Dress.Section = function(section)
+    local button = section.Button
+    local mark = button and button.Right
+    if not (mark and section.EvaluateVisibility) or not First(button) then return end
+    FadeTextures(button)
+    Glow(button)
+    -- The button is taller than its row and goes under the next one
+    local box = Backdrop(button, button:GetFrameLevel(), "inset_bg", "inset_border", 10, 3, 128)
+    box:SetPoint("TOPLEFT", button, "TOPLEFT", 0, -1)
+    box:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, 5)
+    local function Arrow(name)
+        local t = button:CreateTexture(nil, "OVERLAY")
+        C.ApplyTexture(t, name)
+        t:SetSize(14, 9)
+        t:SetPoint("RIGHT", button, "RIGHT", -20, 2)
+        return t
+    end
+    local open, closed = Arrow("skin/page_arrow_up"), Arrow("skin/page_arrow_down")
+    local function Sync()
+        local on = mark:GetAtlas() == "Options_ListExpand_Right_Expanded"
+        open:SetShown(on)
+        closed:SetShown(not on)
+    end
+    hooksecurefunc(section, "EvaluateVisibility", Sync)
+    Sync()
+end
+
+-- The buttons with a key on them. Their two lights, for the cursor and for the one waiting for a key, stay
+Dress.Key = function(button)
+    if not First(button) then return end
+    FadeKeys(button, ART.key)
+    Box(button, 10)
+end
+
+-- The arrows at the sides of a dropdown
+Dress.Step = function(button)
+    if not First(button) then return end
+    Fade(button.Background)
+    Box(button, 10)
+end
+
+Dress.Slider = function(slider)
+    if not First(slider) then return end
+    FadeKeys(slider, ART.button)
+    local plate = CreateFrame("Frame", nil, slider)
+    plate:SetFrameLevel(slider:GetFrameLevel())
+    plate:SetPoint("TOPLEFT", slider, "TOPLEFT", 0, -2)
+    plate:SetPoint("BOTTOMRIGHT", slider, "BOTTOMRIGHT", 0, 3)
+    C.Long(plate, plate, "slider_track", "base", "BACKGROUND")
+    -- The game moves this one and dims it by itself, so ours takes its place
+    local e = ((ns.GetConfig("OptionsArt") or {}).slider_knob or {}).base
+    if not e then return end
+    slider.Thumb:SetTexture(C.SkinFile("options\\slider_knob_base.tga"))
+    slider.Thumb:SetTexCoord(e.l, e.r, e.t, e.b)
+    slider.Thumb:SetDrawLayer("OVERLAY")
 end
 
 Dress.Resize = function(frame)
@@ -487,11 +571,14 @@ local function Piece(f)
     local kind = f:GetObjectType()
     if kind == "EditBox" then return Dress.Edit end
     if kind == "ScrollFrame" then return f.TopLeftTex and Dress.Text end
-    if kind == "CheckButton" then return f.IconOverlay and Dress.IconTab or f.Text and Dress.Check end
+    if kind == "CheckButton" then return f.IconOverlay and Dress.IconTab or (f.Text or f.HoverBackground) and Dress.Check end
+    if kind == "Slider" then return f.Left and f.Thumb and Dress.Slider end
     if f.SetFillToInterior and f.SelectedTexture then return Dress.SideTab end
-    if f.LeftActive and f.RightActive then return Dress.Tab end
+    if f.LeftActive and f.RightActive or f.selectedLeftTexture then return Dress.Tab end
     if f.Background and f.Text and (f.Arrow or f.ResetButton) then return Dress.Dropdown end
     if kind == "Button" and f.Left and f.Right and (f.Middle or f.Center) then return Dress.Button end
+    if kind == "Button" and f.TopLeft and f.MiddleMiddle then return Dress.Key end
+    if kind == "Button" and f.Background and f.Icon and f.normalAtlas then return Dress.Step end
     if kind == "Button" and IsClose(f) then return Dress.Close end
     if f.Track and f.Track.Thumb then return Dress.Scroll end
     if f.layoutType == "Dialog" then return Dress.Border end
