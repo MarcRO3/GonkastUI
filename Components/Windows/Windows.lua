@@ -500,7 +500,8 @@ end
 
 local function RankBar(bar)
     if not (bar and bar.Border and bar.Background) then return end
-    if Dress.Picture(bar, bar.Background) then Dress.Fade(bar.Border) end
+    -- Low as it is, the corners of a thicker border would run into each other
+    if Dress.Picture(bar, bar.Background, nil, 10, 3) then Dress.Fade(bar.Border) end
 end
 
 -- The small windows inside: their background is one more picture, over the one every window has

@@ -166,7 +166,12 @@ end
 Dress.Fold = function(row)
     if not (row.StateIcon or row.CollapseButton) or not First(row) then return end
     FadeAtlas(row, "common-button-list-collapseExpand")
-    LongArt(row, "action_btn_secondary")
+    if not row.CollapseButton then return LongArt(row, "action_btn_secondary") end
+    -- The text and the arrow of these sit where a button has its rivets: a plain box instead
+    Box(row, 10)
+    local glow = row:CreateTexture(nil, "HIGHLIGHT")
+    glow:SetAllPoints(row)
+    glow:SetColorTexture(1, 1, 1, 0.08)
 end
 
 Dress.Close = function(button)
@@ -227,11 +232,11 @@ end
 
 -- For a picture worth keeping (the class behind the talents, the trade behind a recipe):
 -- only its frame changes, for a border just over the picture. Answers true the time it does it
-Dress.Picture = function(frame, region, atlas)
+Dress.Picture = function(frame, region, atlas, edge, grow)
     if not frame or not First(frame) then return end
     Fade(frame.NineSlice)
     if atlas then FadeAtlas(frame, atlas) end
-    Around(Box(frame, 14, 0, true), region or frame, 0):SetFrameLevel(frame:GetFrameLevel() + 1)
+    Around(Box(frame, edge or 14, 0, true), region or frame, grow or 0):SetFrameLevel(frame:GetFrameLevel() + 1)
     return true
 end
 
