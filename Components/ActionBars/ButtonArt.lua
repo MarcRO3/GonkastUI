@@ -299,6 +299,17 @@ local function BindKey(binding)
     return (GetBindingKey(binding))
 end
 
+-- The key of a button, or nothing when that key presses another one: the Dynamic bar takes Ctrl + 1 to 8.
+local function OwnKey(self, binding, button)
+    local key = BindKey(binding)
+    local owner = key and self.keyOwner and self.keyOwner[key]
+    if not owner or owner == button:GetName() then return ShortKey(key) end
+    for _, k in ipairs({ GetBindingKey(binding) }) do
+        if self.keyOwner[k] == button:GetName() then return ShortKey(k) end
+    end
+    return ""
+end
+
 local function KeyText(fs, binding)
     local pad = ns.Pad and ns.Pad.Key(binding)
     if fs.__gonkFixed then fs:SetWidth(pad and 0 or fs.__gonkFixed) end
@@ -317,4 +328,5 @@ Kit.CooldownTicker = CooldownTicker
 Kit.IconBox = IconBox
 Kit.ShortKey = ShortKey
 Kit.BindKey = BindKey
+Kit.OwnKey = OwnKey
 Kit.KeyText = KeyText

@@ -26,3 +26,5 @@ jobs:
         run: lua5.1 tests/tracker.lua
       - name: Model tests
         run: lua5.1 tests/models.lua
+      - name: Combat tests
+        run: lua5.1 tests/combat.lua
