@@ -33,6 +33,7 @@ read_globals = {
     "CharacterFrame", "CharacterStatsPaneScrollBox", "CurrencyTransferLog", "CurrencyTransferMenu", "GearManagerPopupFrame", "PaperDollFrame",
     "AddonDialog", "AddonList", "AuctionHouseFrame", "CREATE_MACROS", "CollectionsJournal", "CommunitiesFrame", "CommunitiesSettingsDialog", "DressUpFrame",
     "GuildInviteFrame", "InspectFrame", "MacroFrame", "MacroFramePortrait", "MacroHorizontalBarLeft", "MacroPopupFrame", "MacroSaveButton",
+    "HeroTalentsSelectionDialog", "InspectRecipeFrame", "PlayerSpellsFrame", "ProfessionsBookFrame", "ProfessionsCustomerOrdersFrame", "ProfessionsFrame",
     "ReadyCheckListenerFrame", "StopwatchCloseButton", "StopwatchFrame", "TIMEMANAGER_TITLE", "TimeManagerFrame", "TimeManagerGlobe",
     "ACCEPT", "ADDONS", "ATTACHMENTS_MAX_RECEIVE", "ATTACHMENTS_MAX_SEND", "AbbreviateLargeNumbers",
     "AbbreviateNumbers", "Ambiguate", "AnchorUtil", "ArenaUtil", "AuraContainerItemEnchantmentSlot",

@@ -384,6 +384,95 @@ Load("Blizzard_AuctionHouseUI")
 local refresh = auction.ItemList.RefreshFrame.RefreshButton
 Check("auction house: lists and icon buttons", Alpha(auction.ItemList.Background) == 0 and Ours(auction.ItemList) == 1 and Alpha(real[refresh].GetNormalTexture) == 0 and Alpha(refresh.Icon) == 1 and Ours(refresh) == 1)
 
+-- Spellbook, talents and professions
+local spells = Window("PlayerSpellsFrame")
+local book = Keys(CreateFrame("Frame", nil, spells), "TopBar", "BookBGLeft", "BookBGRight", "Bookmark")
+spells.SpellBookFrame = book
+local function Colored(parent) local fs = parent:CreateFontString(); fs.SetTextColor = function(s, r) real[s].color, real[s].times = r, (real[s].times or 0) + 1 end return fs end
+book.PagedSpellsFrame = CreateFrame("Frame", nil, book)
+local pages = book.PagedSpellsFrame
+pages.PagingControls = CreateFrame("Frame", nil, pages); pages.PagingControls.PageText = Colored(pages.PagingControls)
+local chapter = Keys(CreateFrame("Frame"), "Backplate", "Border"); chapter.Text = Colored(chapter)
+local spell = Keys(CreateFrame("Frame"), "Backplate"); spell.TextContainer = CreateFrame("Frame", nil, spell); spell.TextContainer.Name = Colored(spell.TextContainer)
+local another = CreateFrame("Frame"); another.TextContainer = CreateFrame("Frame", nil, another); another.TextContainer.Name = Colored(another.TextContainer)
+local shown = { chapter, spell }
+pages.ForEachFrame = function(_, fn) for _, r in ipairs(shown) do if fn(r) then return end end end
+pages.DisplayViewsForCurrentPage = function() end
+local school = Keys(CreateFrame("Button", nil, book), "Left", "Middle", "Right", "LeftActive", "MiddleActive", "RightActive", "SquareBackground", "SquareBackgroundActive", "SquareBackgroundActiveGlow", "Icon")
+school.squareMode = true
+school.SetTabSelected = function(s, on) real[s.SquareBackgroundActive].shown = on end
+school:SetTabSelected(false)
+local talents = Keys(CreateFrame("Frame", nil, spells), "Background", "ClassBackground", "BackgroundBorder")
+spells.TalentsFrame, talents.ApplyButton = talents, Button(talents)
+local save = CreateFrame("Frame", "ClassTalentLoadoutCreateDialog")
+save.Border, save.AcceptButton, save.CancelButton = Border(save), Button(save), Button(save)
+real[spells].protected, combat = true, true
+real[book].protected, real[talents].protected = true, true
+Load("Blizzard_PlayerSpells")
+Check("spellbook in combat: the parchment and its dark text go together", Alpha(book.BookBGLeft) == 1 and not real[spell.TextContainer.Name].color and Alpha(talents.BackgroundBorder) == 1)
+combat = false; sealed = true; Fire(spells, "OnShow"); sealed = false
+Check("spellbook: our box for the parchment", Alpha(spells.NineSlice) == 0 and Alpha(book.TopBar) == 0 and Alpha(book.BookBGLeft) == 0 and Alpha(book.Bookmark) == 0 and Mine(book).backdrop.bgFile)
+Check("spellbook: light text, on every row", real[spell.TextContainer.Name].color > 0.8 and real[chapter.Text].color and real[pages.PagingControls.PageText].color > 0.8)
+Check("spellbook: the plate of a chapter goes, the one that lights a spell stays", Alpha(chapter.Backplate) == 0 and Alpha(chapter.Border) == 1 and Alpha(spell.Backplate) == 1)
+shown[3] = another
+sealed = true; pages:DisplayViewsForCurrentPage(); sealed = false
+Check("spellbook: rows of the next page, once each", real[another.TextContainer.Name].color > 0.8 and real[spell.TextContainer.Name].times == 1)
+local mark = Mine(school)
+local dark = mark.color
+sealed = true; school:SetTabSelected(true); sealed = false
+Check("spellbook: icon tabs light the chosen one", Ours(school) == 1 and Alpha(school.SquareBackground) == 0 and Alpha(school.SquareBackgroundActiveGlow) == 0 and Alpha(school.Icon) == 1 and dark < 1 and mark.color == 1)
+Check("talents keep the class behind them", Alpha(talents.ClassBackground) == 1 and Alpha(talents.Background) == 1 and Alpha(talents.BackgroundBorder) == 0
+    and not Mine(talents).backdrop.bgFile and Mine(talents).level > real[talents].level and OurArt(talents.ApplyButton) > 0)
+Check("saving a build", Alpha(save.Border.TopEdge) == 0 and OurArt(save.AcceptButton) > 0 and OurArt(save.CancelButton) > 0)
+
+local craft = Window("ProfessionsFrame")
+local bench = CreateFrame("Frame", nil, craft); craft.CraftingPage = bench
+bench.back = bench:CreateTexture(); real[bench.back].atlas = "Profession-Background-Template2"
+local function Recipes(parent)
+    local list = Keys(CreateFrame("Frame", nil, parent), "Background"); list.BackgroundNineSlice = CreateFrame("Frame", nil, list)
+    local scroll = CreateFrame("Frame", nil, list); list.ScrollBox = scroll
+    scroll.ScrollTarget, scroll.Update, scroll.GetView = CreateFrame("Frame"), function() end, function() return true end
+    local kind, recipe = Keys(CreateFrame("Button"), "art"), Keys(CreateFrame("Button"), "art")
+    kind.CollapseButton = CreateFrame("Button", nil, kind)
+    real[kind.art].atlas, real[recipe.art].atlas = "common-button-list-collapseExpand", "other"
+    scroll.ForEachFrame = function(_, fn) fn(kind) fn(recipe) end
+    list.kind, list.recipe = kind, recipe
+    return list
+end
+bench.RecipeList = Recipes(bench)
+local function Schematic(parent) local f = Keys(CreateFrame("Frame", nil, parent), "Background", "edge"); real[f.edge].atlas = "common-insideframe"; f.NineSlice = CreateFrame("Frame", nil, f); return f end
+bench.SchematicForm = Schematic(bench)
+local quality = Window(nil, bench.SchematicForm); bench.SchematicForm.QualityDialog = quality
+quality.back = quality:CreateTexture(); real[quality.back].atlas = "Professions-QualityWindow-Background"
+quality.AcceptButton = Button(quality)
+bench.RankBar = Keys(CreateFrame("Frame", nil, bench), "Border", "Background", "Fill")
+bench.CreateButton = Keys(CreateFrame("Button", nil, bench), "Left", "Center", "Right")
+craft.OrdersPage = CreateFrame("Frame", nil, craft); craft.OrdersPage.BrowseFrame = CreateFrame("Frame", nil, craft.OrdersPage)
+craft.OrdersPage.BrowseFrame.RecipeList = Recipes(craft.OrdersPage.BrowseFrame)
+craft.OrdersPage.OrderView = CreateFrame("Frame", nil, craft.OrdersPage); craft.OrdersPage.OrderView.OrderDetails = Schematic(craft.OrdersPage.OrderView)
+Load("Blizzard_Professions")
+Check("professions: window and list of recipes", Alpha(craft.NineSlice) == 0 and Alpha(bench.back) == 0 and Alpha(bench.RecipeList.Background) == 0 and Alpha(bench.RecipeList.BackgroundNineSlice) == 0 and Ours(bench.RecipeList) == 1)
+Check("professions: folding titles, not the recipes", Alpha(bench.RecipeList.kind.art) == 0 and OurArt(bench.RecipeList.kind) > 0 and Alpha(bench.RecipeList.recipe.art) == 1 and OurArt(bench.RecipeList.recipe) == 0)
+Check("professions: a recipe keeps the picture of its trade", Alpha(bench.SchematicForm.Background) == 1 and Alpha(bench.SchematicForm.edge) == 0 and Alpha(bench.SchematicForm.NineSlice) == 0 and not Mine(bench.SchematicForm).backdrop.bgFile)
+Check("professions: the bar keeps its fill", Alpha(bench.RankBar.Border) == 0 and Alpha(bench.RankBar.Fill) == 1 and Alpha(bench.RankBar.Background) == 1)
+Check("professions: create button and quality window", OurArt(bench.CreateButton) > 0 and Alpha(quality.back) == 0 and Alpha(quality.NineSlice) == 0 and OurArt(quality.AcceptButton) > 0)
+Check("professions: orders to craft", Ours(craft.OrdersPage.BrowseFrame.RecipeList) == 1 and Alpha(craft.OrdersPage.OrderView.OrderDetails.Background) == 1 and Alpha(craft.OrdersPage.OrderView.OrderDetails.NineSlice) == 0)
+
+local tome = Window("ProfessionsBookFrame"); ProfessionsBookPage1 = tome:CreateTexture()
+Load("Blizzard_ProfessionsBook")
+Check("professions book: its pages stay in sight", Alpha(tome.NineSlice) == 0 and Alpha(ProfessionsBookPage1) == 1 and Alpha(tome.Inset.NineSlice) == 0 and Ours(tome.Inset) == 0)
+
+local customer = Window("ProfessionsCustomerOrdersFrame")
+customer.MoneyFrameBorder = CreateFrame("Frame", nil, customer); customer.gold = customer.MoneyFrameBorder:CreateTexture()
+customer.Form = CreateFrame("Frame", nil, customer)
+local listings = Window(nil, customer.Form); customer.Form.CurrentListings = listings
+listings.CloseButton = Button(listings)
+customer.MyOrdersPage = CreateFrame("Frame", nil, customer)
+customer.MyOrdersPage.RefreshButton = Keys(Button(customer.MyOrdersPage, nil, true), "Icon")
+Load("Blizzard_ProfessionsCustomerOrders")
+Check("crafting orders: window, money and refresh", Alpha(customer.NineSlice) == 0 and Alpha(customer.gold) == 0 and Ours(customer.MyOrdersPage.RefreshButton) == 1)
+Check("crafting orders: a close button with text is not a cross", Alpha(listings.CloseButton.Left) == 0 and Alpha(listings.NineSlice) == 0)
+
 local clock = Window("TimeManagerFrame"); TimeManagerGlobe = clock:CreateTexture()
 CreateFrame("Frame", "StopwatchFrame"):CreateTexture()
 Load("Blizzard_TimeManager")
@@ -397,8 +486,9 @@ Check("the game's frames were not written on, moved, resized or shown: " .. tabl
 errors = 0
 for _, name in ipairs({ "FriendsFrame", "AddFriendFrame", "TradeFrame", "StaticPopup1", "StaticPopup2", "StaticPopup3", "StaticPopup4", "MenuStyle1Mixin", "MenuStyle2Mixin", "ClassTrainerFrame",
     "CharacterFrame", "PaperDollFrame", "ReputationFrame", "CurrencyTransferLog", "StackSplitFrame", "ReadyCheckListenerFrame", "LFDRoleCheckPopup", "CommunitiesFrame", "CommunitiesGuildLogFrame", "InspectFrame", "MacroFrame",
-    "MacroPopupFrame", "DressUpFrame", "CollectionsJournal", "AuctionHouseFrame", "AddonList", "TimeManagerFrame", "StopwatchFrame" }) do _G[name] = nil end
-for _, g in ipairs(M.GROUPS) do if g[5] then loaded[g[5]] = true end end
+    "MacroPopupFrame", "DressUpFrame", "CollectionsJournal", "AuctionHouseFrame", "AddonList", "TimeManagerFrame", "StopwatchFrame",
+    "PlayerSpellsFrame", "ClassTalentLoadoutCreateDialog", "ProfessionsFrame", "ProfessionsBookFrame", "ProfessionsCustomerOrdersFrame" }) do _G[name] = nil end
+for _, g in ipairs(M.GROUPS) do for i = 5, #g, 2 do loaded[g[i]] = true end end
 M:OnEnable()
 Check("missing windows are skipped", errors == 0)
 

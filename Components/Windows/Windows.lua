@@ -5,7 +5,7 @@ M.label = "Game windows"
 M.standDowns = { "ElvUI", "Aurora", "NDui", "Skinner" }
 M.defaults = { profile = { popups = true, menus = true, friends = true, trade = true, trainer = true,
     prompts = true, guild = true, inspect = true, macros = true, dressup = true, collections = true,
-    auction = true, addons = true, clock = true, character = true } }
+    auction = true, addons = true, clock = true, character = true, spells = true, professions = true } }
 
 local C = ns.Canvas
 local Dress = ns.Dress
@@ -422,6 +422,185 @@ local function Clock()
     end
 end
 
+-- The book's text is made for parchment. The game colours it once, when it makes each row, so ours stays
+local inked = setmetatable({}, { __mode = "k" })
+local function Ink(row)
+    if inked[row] or row:IsForbidden() then return end
+    inked[row] = true
+    local text = row.TextContainer
+    if text then
+        for _, key in ipairs({ "Name", "SubName", "RequiredLevel" }) do
+            if text[key] then text[key]:SetTextColor(0.92, 0.9, 0.86) end
+        end
+    elseif row.Text then
+        Dress.Fade(row.Backplate)
+        Dress.Title(row.Text)
+    end
+end
+
+local function Book(book)
+    local pages = book.PagedSpellsFrame
+    if not pages then return end
+    if Dress.First(book) then
+        for _, key in ipairs({ "TopBar", "BookBGHalved", "BookBGLeft", "BookBGRight", "Bookmark", "BookCornerFlipbook" }) do
+            Dress.Fade(book[key])
+        end
+        local box = Dress.Box(book, 14)
+        box:ClearAllPoints()
+        box:SetAllPoints(pages)
+        local number = pages.PagingControls and pages.PagingControls.PageText
+        if number then number:SetTextColor(0.92, 0.9, 0.86) end
+        local function All()
+            -- It stops going over them at the first one that answers something
+            pages:ForEachFrame(function(row) Ink(row) end)
+        end
+        hooksecurefunc(pages, "DisplayViewsForCurrentPage", All)
+        All()
+    end
+    local found = book.SearchPreviewContainer
+    if found and Dress.First(found) then
+        for _, key in ipairs({ "Background", "BorderAnchor", "BotRightCorner", "BottomBorder", "LeftBorder", "RightBorder" }) do
+            Dress.Fade(found[key])
+        end
+        Dress.Box(found, 12, 2)
+    end
+end
+
+local function Spells()
+    if PlayerSpellsFrame then
+        OnOpen(PlayerSpellsFrame, function(frame)
+            Dress.Window(frame, true)
+            if frame.SpellBookFrame then Book(frame.SpellBookFrame) end
+            local talents = frame.TalentsFrame
+            if talents then
+                Dress.Button(talents.ApplyButton, true)
+                local edge = talents.BackgroundBorder
+                if edge and Dress.Picture(talents, edge) then Dress.Fade(edge) end
+            end
+            Dress.Inside(frame)
+        end)
+    end
+    for _, name in ipairs({ "ClassTalentLoadoutCreateDialog", "ClassTalentLoadoutEditDialog", "ClassTalentLoadoutImportDialog" }) do
+        if _G[name] then
+            OnOpen(_G[name], function(dialog)
+                Dress.Button(dialog.AcceptButton, true)
+                Dress.Title(dialog.Title)
+                Dress.Check(dialog.UsesSharedActionBars and dialog.UsesSharedActionBars.CheckButton)
+                Dress.Inside(dialog)
+            end)
+        end
+    end
+    if HeroTalentsSelectionDialog then
+        OnOpen(HeroTalentsSelectionDialog, function(dialog)
+            Dress.Window(dialog)
+            Dress.Inside(dialog)
+        end)
+    end
+end
+
+local function RankBar(bar)
+    if not (bar and bar.Border and bar.Background) then return end
+    if Dress.Picture(bar, bar.Background) then Dress.Fade(bar.Border) end
+end
+
+-- The small windows inside: their background is one more picture, over the one every window has
+local function Dialog(dialog, accept)
+    if not dialog then return end
+    Dress.Button(accept and dialog[accept], true)
+    Dress.Window(dialog)
+    Dress.FadeAtlas(dialog, "Professions-QualityWindow-Background")
+end
+
+local function RecipeList(list)
+    if not list or not Dress.First(list) then return end
+    Dress.Fade(list.Background)
+    Dress.Fade(list.BackgroundNineSlice)
+    Dress.Box(list, 14)
+    Rows(list.ScrollBox, Dress.Fold)()
+end
+
+local function Professions()
+    if ProfessionsFrame then
+        OnOpen(ProfessionsFrame, function(frame)
+            Dress.Window(frame, true)
+            local page = frame.CraftingPage
+            if page then
+                Dress.FadeAtlas(page, "Profession-Background-Template2")
+                RecipeList(page.RecipeList)
+                Dress.Picture(page.SchematicForm, nil, "common-insideframe")
+                RankBar(page.RankBar)
+                Dress.Button(page.CreateButton, true)
+                Dialog(page.SchematicForm and page.SchematicForm.QualityDialog, "AcceptButton")
+            end
+            local orders = frame.OrdersPage
+            if orders then
+                local browse, view = orders.BrowseFrame, orders.OrderView
+                if browse then
+                    RecipeList(browse.RecipeList)
+                    Dress.Square(browse.FavoritesSearchButton)
+                    Dress.Button(browse.SearchButton, true)
+                end
+                if view then
+                    Dress.Picture(view.OrderDetails)
+                    RankBar(view.RankBar)
+                    for _, key in ipairs({ "CreateButton", "CompleteOrderButton", "StartRecraftButton" }) do Dress.Button(view[key], true) end
+                    Dress.Button(view.OrderInfo and view.OrderInfo.StartOrderButton, true)
+                    Dialog(view.DeclineOrderDialog, "ConfirmButton")
+                end
+            end
+            Dress.Inside(frame)
+        end)
+    end
+    if InspectRecipeFrame then
+        OnOpen(InspectRecipeFrame, function(frame)
+            Dress.Window(frame, true)
+            Dress.Picture(frame.SchematicForm)
+            Dress.Inside(frame)
+        end)
+    end
+end
+
+-- Two parchment pages with dark text, which stay: only the window around them changes
+local function ProfessionsBook()
+    if not ProfessionsBookFrame then return end
+    OnOpen(ProfessionsBookFrame, function(frame)
+        local inset = frame.Inset
+        if inset and Dress.First(inset) then
+            Dress.Fade(inset.Bg)
+            Dress.Fade(inset.NineSlice)
+        end
+        Dress.Window(frame, true)
+        Dress.Inside(frame)
+    end)
+end
+
+local function Orders()
+    if not ProfessionsCustomerOrdersFrame then return end
+    OnOpen(ProfessionsCustomerOrdersFrame, function(frame)
+        Dress.Window(frame, true)
+        if frame.MoneyFrameBorder then Dress.FadeTextures(frame.MoneyFrameBorder) end
+        local search = frame.BrowseOrders and frame.BrowseOrders.SearchBar
+        if search then
+            Dress.Square(search.FavoritesSearchButton)
+            Dress.Button(search.SearchButton, true)
+        end
+        if frame.MyOrdersPage then Dress.Square(frame.MyOrdersPage.RefreshButton) end
+        local form = frame.Form
+        if form then
+            Dress.Button(form.PaymentContainer and form.PaymentContainer.ListOrderButton, true)
+            Dialog(form.QualityDialog, "AcceptButton")
+            -- The close button of this one is a wide one with text, not a cross
+            local listings = form.CurrentListings
+            if listings then
+                Dress.Button(listings.CloseButton)
+                Dress.Window(listings)
+            end
+        end
+        Dress.Inside(frame)
+    end)
+end
+
+-- Key, name, description, and then what dresses it and the part of the game to wait for. A group can have more than one
 M.GROUPS = {
     { "popups", "Confirmation messages", "Delete, leave the group, accept a summon...", Popups },
     { "menus", "Menus", "Right-click menus and drop-down lists", Menus },
@@ -437,14 +616,17 @@ M.GROUPS = {
     { "collections", "Collections", "Mounts, pets, toys, heirlooms and appearances", Collections, "Blizzard_Collections" },
     { "auction", "Auction house", "Buying, selling and your auctions", Auction, "Blizzard_AuctionHouseUI" },
     { "addons", "Addon list", "The list opened from the game menu", Addons },
+    { "spells", "Spellbook and talents", "The spellbook, the talents and their saved builds", Spells, "Blizzard_PlayerSpells" },
+    { "professions", "Professions", "Recipes, crafting orders and the professions book", Professions, "Blizzard_Professions",
+        ProfessionsBook, "Blizzard_ProfessionsBook", Orders, "Blizzard_ProfessionsCustomerOrders" },
     { "clock", "Clock", "Alarm, clock settings and stopwatch", Clock, "Blizzard_TimeManager" },
 }
 
 M.OnEnable = function(self)
     local waiting = {}
     for _, group in ipairs(M.GROUPS) do
-        local key, fn, addon = group[1], group[4], group[5]
-        if self.db.profile[key] ~= false then
+        for i = 4, self.db.profile[group[1]] ~= false and #group or 0, 2 do
+            local fn, addon = group[i], group[i + 1]
             if addon and not C_AddOns.IsAddOnLoaded(addon) then
                 waiting[addon] = fn
             else

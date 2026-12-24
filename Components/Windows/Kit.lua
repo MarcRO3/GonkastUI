@@ -164,7 +164,7 @@ end
 
 -- The titles of a list that fold it. Their art has no name, and shows twice: once for the cursor
 Dress.Fold = function(row)
-    if not row.StateIcon or not First(row) then return end
+    if not (row.StateIcon or row.CollapseButton) or not First(row) then return end
     FadeAtlas(row, "common-button-list-collapseExpand")
     LongArt(row, "action_btn_secondary")
 end
@@ -223,6 +223,16 @@ Dress.Inset = function(inset)
     Fade(inset.Background)
     Fade(inset.NineSlice)
     Box(inset, 14, 0, hollow)
+end
+
+-- For a picture worth keeping (the class behind the talents, the trade behind a recipe):
+-- only its frame changes, for a border just over the picture. Answers true the time it does it
+Dress.Picture = function(frame, region, atlas)
+    if not frame or not First(frame) then return end
+    Fade(frame.NineSlice)
+    if atlas then FadeAtlas(frame, atlas) end
+    Around(Box(frame, 14, 0, true), region or frame, 0):SetFrameLevel(frame:GetFrameLevel() + 1)
+    return true
 end
 
 -- The box the game gives to notes and long texts
@@ -285,6 +295,7 @@ local function HookTabs()
 end
 
 Dress.Tab = function(tab)
+    if tab and tab.squareMode then return Dress.SquareTab(tab) end
     if not tab or not First(tab) then return end
     HookTabs()
     FadeKeys(tab, ART.tab)
@@ -305,12 +316,12 @@ Dress.Tab = function(tab)
     SyncTab(tab)
 end
 
--- Tabs on the side of a window. The icon is the game's; the chosen one has a bright border
+-- Tabs with only an icon. The icon is the game's; the chosen one has a bright border
 local sides = setmetatable({}, { __mode = "k" })
 local function SyncSide(tab)
     local box = sides[tab]
     if not box then return end
-    local c = tab.SelectedTexture:IsShown() and C.Color("title") or DIM
+    local c = (tab.SelectedTexture or tab.SquareBackgroundActive):IsShown() and C.Color("title") or DIM
     box:SetBackdropBorderColor(c[1], c[2], c[3])
 end
 
@@ -325,6 +336,16 @@ Dress.SideTab = function(tab)
         sides[tab] = box
         if tab.SetChecked then hooksecurefunc(tab, "SetChecked", SyncSide) end
     end
+    SyncSide(tab)
+end
+
+-- The ones of the spellbook. The tab is wider than its icon
+Dress.SquareTab = function(tab)
+    if not First(tab) then return end
+    FadeKeys(tab, ART.tab)
+    FadeKeys(tab, { "SquareBackground", "SquareBackgroundActive", "SquareBackgroundActiveGlow" })
+    sides[tab] = Around(Backdrop(tab, tab:GetFrameLevel(), "inset_bg", "inset_border", 12, 3, 128), tab.Icon, 5)
+    if tab.SetTabSelected then hooksecurefunc(tab, "SetTabSelected", SyncSide) end
     SyncSide(tab)
 end
 
