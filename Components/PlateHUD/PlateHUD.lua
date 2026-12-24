@@ -234,6 +234,7 @@ local function BuildPet(self, uf)
         API.SetHealthText(pct, "pet", "percent")
         pcall(SetPortraitTexture, face, "pet")
         face:Hide()
+        model.__gonkFlat, model.__gonkWait = nil, nil
         if not model.__gonkFaded then model:Show() end
         pcall(model.ClearModel, model)
         pcall(model.SetUnit, model, "pet")
@@ -242,15 +243,24 @@ local function BuildPet(self, uf)
         f.asked = ask
         C_Timer.After(0.6, function()
             if f.asked ~= ask or not UnitExists("pet") then return end
+            -- Hidden models don't load: ask again when it shows
+            if not model:IsVisible() then model.__gonkWait = true return end
             local ok, id = pcall(model.GetModelFileID, model)
             if ok and (id == nil or id == 0) then
                 model:Hide()
                 model.__gonkFlat = true
                 face:Show()
-            else
-                model.__gonkFlat = nil
             end
         end)
+    end
+    model:HookScript("OnShow", function()
+        if not model.__gonkWait then return end
+        model.__gonkWait = nil
+        C_Timer.After(0, function() if model:IsVisible() then Update() end end)
+    end)
+    local function Loaded()
+        local ok, id = pcall(model.GetModelFileID, model)
+        return model:IsShown() and ok and id ~= nil and id ~= 0
     end
     f:HookScript("OnShow", function() C_Timer.After(0, function() if f:IsVisible() then Update() end end) end)
     local ev = CreateFrame("Frame", nil, b)
@@ -262,7 +272,7 @@ local function BuildPet(self, uf)
     ev:SetScript("OnEvent", function(_, event)
         if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
             API.SetHealthText(pct, "pet", "percent")
-        else Update() end
+        elseif event ~= "UNIT_NAME_UPDATE" or not Loaded() then Update() end
     end)
     Update()
     self.pet = { frame = f, face = face, model = model, veil = veil, text = pct, Update = Update }

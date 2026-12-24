@@ -109,6 +109,8 @@ local CheckSecureSnippets = function(self)
 end
 
 ns.OnInitialize = function(self)
+    local failed
+    if self.Migrate then _G.GonkastUIDB, failed = self.Migrate(_G.GonkastUIDB, ns.SETTINGS_VERSION) end
     self.db = LibStub("AceDB-3.0"):New("GonkastUIDB", defaults, true)
 
     if self.Errors then
@@ -117,13 +119,12 @@ ns.OnInitialize = function(self)
     end
 
     self.IsFreshInstall = (self.db.global.version == -1)
-    if self.IsFreshInstall then self.db.global.welcome = true end
-    if self.db.global.version < ns.SETTINGS_VERSION then
-        if not self.IsFreshInstall then
-            self.db:ResetDB("Default")
-            self:Print("Settings reset: the GonkastUIDB structure changed.")
-        end
+    if self.IsFreshInstall then
+        self.db.global.welcome = true
         self.db.global.version = ns.SETTINGS_VERSION
+    elseif failed then
+        if self.Errors then self.Errors.Keep("AddOns/" .. Addon .. "/ settings migration: " .. tostring(failed)) end
+        self:Print("Your settings could not be updated to this version. Nothing was deleted. Please send a /gui report.")
     end
 
     CheckSecureSnippets(self)
@@ -199,7 +200,7 @@ local PrintHelp = function(self)
     print("  /gui micro  - list the micro menu buttons this client has")
     print("  /gui reset  - reset the current profile settings (needs /reload)")
     print("  /gui scale <60-120>  - size of the whole HUD, in %")
-    print("  /gui font  - text: /gui font <style|font|color|bigger|smaller|default|30-100>")
+    print("  /gui font  - text: /gui font <style|font|color|bigger|smaller|default|60-100>")
     print("  /gui cvars <text>  - list game CVars whose name contains <text> (default: friendly)")
     print("  /gui allies  - friendly nameplates: /gui allies name | bar (no argument toggles)")
     print("  /gui camera  - dynamic centered camera: /gui camera on | off (no argument toggles)")

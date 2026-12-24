@@ -37,6 +37,8 @@ local BOSS_H, BOSS_HEAD_H, BOSS_GAP = 25, 27, 10
 local BOSS_ICON, BOSS_FONT = 42, 14
 local ENCOUNTER_CRITERION = 165
 local READY_TEXT = QUEST_WATCH_QUEST_READY or "Ready for turn-in"
+local FAILED_TEXT = "Failed"
+local WIDGET_WAIT = 0.5
 local NOOP = {}
 
 local function Call(f, ...)
@@ -52,37 +54,36 @@ local function CleanObjective(text)
     return t ~= "" and t or text
 end
 
+-- The quest log, read once per refresh: each index with its info and the header above it
+local entries, headers, timers = {}, {}, {}
+local function ReadLog()
+    local CQ, head = C_QuestLog, nil
+    wipe(entries)
+    wipe(headers)
+    wipe(timers)
+    for i = 1, Call(CQ.GetNumQuestLogEntries) or 0 do
+        local info = Call(CQ.GetInfo, i)
+        if info and info.isHeader then head = info.title end
+        entries[i], headers[i] = info or false, head
+    end
+    for _, t in ipairs(Call(CQ.GetQuestTimers) or NOOP) do
+        if t.questID and API.IsSafeNumber(t.questTimer) then timers[t.questID] = t.questTimer end
+    end
+end
+
 local function QuestZone(id, logIndex)
     local mapID = Call(GetQuestUiMapID, id)
     if mapID and mapID ~= 0 and C_Map then
         local info = Call(C_Map.GetMapInfo, mapID)
         if info and info.name and info.name ~= "" then return info.name end
     end
-    if logIndex then
-        for i = logIndex - 1, 1, -1 do
-            local inf = Call(C_QuestLog.GetInfo, i)
-            if inf and inf.isHeader then return inf.title end
-        end
-    end
+    if logIndex and headers[logIndex] then return headers[logIndex] end
     return GetZoneText and GetZoneText() or ""
 end
 
 local function Questie()
     local q = M.Questie
     return q and q.On() and q or nil
-end
-
-local function QuestTimer(id)
-    for _, t in ipairs(Call(C_QuestLog.GetQuestTimers) or NOOP) do
-        if t.questID == id and API.IsSafeNumber(t.questTimer) then return t.questTimer end
-    end
-end
-
-local function QuestGroup(logIndex)
-    for i = (logIndex or 0) - 1, 1, -1 do
-        local inf = Call(C_QuestLog.GetInfo, i)
-        if inf and inf.isHeader then return inf.title end
-    end
 end
 
 local function Entry(id, task)
@@ -92,9 +93,10 @@ local function Entry(id, task)
     if not title or title == "" then return end
     local e = { id = id, title = title, objectives = {}, have = 0, need = 0 }
     e.logIndex = Call(CQ.GetLogIndexForQuestID, id)
-    e.ready = (Call(CQ.ReadyForTurnIn, id) or Call(CQ.IsComplete, id)) and true or false
+    e.failed = Call(CQ.IsFailed, id) and true or false
+    e.ready = not e.failed and (Call(CQ.ReadyForTurnIn, id) or Call(CQ.IsComplete, id)) and true or false
     e.task = task
-    e.group = task == "world" and "World quests" or task and "Bonus objectives" or QuestGroup(e.logIndex) or QuestZone(id)
+    e.group = task == "world" and "World quests" or task and "Bonus objectives" or headers[e.logIndex or 0] or QuestZone(id)
     local objs = Call(CQ.GetQuestObjectives, id)
     if type(objs) == "table" then
         for _, o in ipairs(objs) do
@@ -112,7 +114,7 @@ local function Entry(id, task)
             end
         end
     end
-    local info = e.logIndex and Call(CQ.GetInfo, e.logIndex)
+    local info = entries[e.logIndex or 0]
     local QC = Enum and Enum.QuestClassification or NOOP
     local cls = Call((C_QuestInfoSystem or NOOP).GetQuestClassification, id)
     if e.ready then e.kind = "ready"
@@ -120,7 +122,7 @@ local function Entry(id, task)
     elseif (QC.Campaign and cls == QC.Campaign) or Call((C_CampaignInfo or NOOP).IsCampaignQuest, id) then e.kind = "camp"
     elseif (info and info.frequency and info.frequency ~= 0) or (QC.Recurring and cls == QC.Recurring) then e.kind = "daily"
     else e.kind = "norm" end
-    local left = not task and QuestTimer(id)
+    local left = not task and not e.failed and timers[id]
     if left then e.extra = { { text = "Time left", ends = GetTime() + left } } end
     local q = not task and Questie()
     if q then q.Fill(e) end
@@ -300,6 +302,7 @@ end
 local function Collect()
     local list, seen = {}, {}
     local CQ = C_QuestLog
+    ReadLog()
     for i = 1, (Call(CQ.GetNumQuestWatches) or 0) do
         local id = Call(CQ.GetQuestIDForQuestWatchIndex, i)
         if id and not seen[id] then
@@ -309,8 +312,7 @@ local function Collect()
         end
     end
     local q = Questie()
-    for i = 1, q and Call(CQ.GetNumQuestLogEntries) or 0 do
-        local info = Call(CQ.GetInfo, i)
+    for _, info in ipairs(q and entries or NOOP) do
         local id = info and not info.isHeader and info.questID
         if id and not seen[id] and q.Tracks(id) then
             seen[id] = true
@@ -541,6 +543,8 @@ local function OnRowEnter(btn)
     if e.ready then
         local c = C.Color("ready")
         GameTooltip:AddLine(e.doneText or READY_TEXT, c[1], c[2], c[3])
+    elseif e.failed then
+        GameTooltip:AddLine(FAILED_TEXT, FAILED[1], FAILED[2], FAILED[3])
     end
     if e.scenario then GameTooltip:Show() return end
     local left = e.task and Num(Call((C_TaskQuest or NOOP).GetQuestTimeLeftMinutes, e.id))
@@ -688,6 +692,8 @@ local function UpdateItems(self, slots, shift)
         local link, tex, charges = ItemInfo(e)
         if inCombat then
             local same = e and b.questID == e.id
+            -- The button can't change in combat, but its quest can move in the log
+            if b.questID then b.logIndex = Call(C_QuestLog.GetLogIndexForQuestID, b.questID) end
             b:SetAlpha((b:IsShown() and same) and 1 or 0)
             if same and charges then b.count:SetText(charges > 1 and charges or "") end
         else
@@ -979,7 +985,7 @@ end
 
 local function Summary(e)
     if e.scenario then return e.desc end
-    if e.ready or not e.logIndex then return end
+    if e.ready or e.failed or not e.logIndex then return end
     local _, text = Call(GetQuestLogQuestText, e.logIndex)
     if not API.IsSafeString(text) then return end
     text = text:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
@@ -1001,6 +1007,8 @@ local function TickClocks(self)
         if left then
             l.count:SetText(Clock(c.ends and math.max(0, left) or left))
             if left <= 0 then l.count:SetTextColor(LATE[1], LATE[2], LATE[3]) end
+        elseif c then
+            l.count:SetText("")
         end
     end
 end
@@ -1046,8 +1054,30 @@ local function ShowBosses(self, list, most)
     return n
 end
 
+local function RowKey(e) return e.id or e.title end
+
+-- Where the list starts. Scrolled, it stays on the same quest while others come and go;
+-- it goes back to the top when an objective shows up right where you are.
+local function Start(self, focus, list)
+    local near, new = {}, false
+    for i = 0, #list do
+        local e = i == 0 and focus or list[i]
+        if e.near then
+            near[RowKey(e)] = true
+            new = new or not (self.near and self.near[RowKey(e)])
+        end
+    end
+    self.near = near
+    if new or #list == 0 then self.offset, self.anchor = 0, nil end
+    for i, e in ipairs(self.anchor and list or NOOP) do
+        if RowKey(e) == self.anchor then self.offset = i - 1 break end
+    end
+    self.offset = #list > 0 and (self.offset or 0) % #list or 0
+    self.anchor = self.offset > 0 and RowKey(list[self.offset + 1]) or nil
+end
+
 local function Update(self)
-    self.queued = false
+    self.queued, self.slow = false, nil
     if self.paused then return end
     local focus, list = Collect()
     if not focus then
@@ -1098,6 +1128,9 @@ local function Update(self)
     end
     if focus.ready then
         line(focus.doneText or READY_TEXT, nil, "text")
+    elseif focus.failed then
+        line(FAILED_TEXT, nil, "text")
+        lines[n].text:SetTextColor(FAILED[1], FAILED[2], FAILED[3])
     else
         local goals = {}
         for _, ob in ipairs(focus.objectives) do
@@ -1178,8 +1211,9 @@ local function Update(self)
     if L then
         local total = #list
         local rows = {}
+        Start(self, focus, list)
         for i = 1, math.min(#self.rows, total) do
-            rows[i] = list[((self.offset or 0) + i - 1) % total + 1]
+            rows[i] = list[(self.offset + i - 1) % total + 1]
         end
         self.floor = Floor(self)
         local room = self.floor - shift - L.top
@@ -1207,12 +1241,13 @@ local function Update(self)
                 r.title:SetText((e.level or "") .. e.title)
                 C.Paint(r.title, "text")
                 if e.ready then Green(r.title) end
-                local ob = not e.ready and (e.next or e.objectives[1]) or nil
+                local ob = not e.ready and not e.failed and (e.next or e.objectives[1]) or nil
                 local cnt = CountText(ob) or ""
                 r.count:SetText(cnt)
-                r.objective:SetText(e.ready and READY_TEXT or ob and ob.text or "")
+                r.objective:SetText(e.ready and READY_TEXT or e.failed and FAILED_TEXT or ob and ob.text or "")
                 C.Paint(r.objective, "sub")
                 if e.ready then Green(r.objective) end
+                if e.failed then r.objective:SetTextColor(FAILED[1], FAILED[2], FAILED[3]) end
                 r.objective:SetWidth(L.right - C.Get("tracker-quest1-objective").x - CountRoom(r.count))
                 C.Paint(r.count, ob and ob.cur > 0 and "title" or "sub")
             end
@@ -1239,9 +1274,17 @@ Queue = function(self)
     C_Timer.After(0.1, function() Update(self) end)
 end
 
+-- Widgets can change many times a second: those wait longer, unless something else refreshes first
+local function QueueSlow(self)
+    if self.queued or self.slow then return end
+    local turn = {}
+    self.slow = turn
+    C_Timer.After(WIDGET_WAIT, function() if self.slow == turn then Update(self) end end)
+end
+
 OnWheel = function(_, delta)
     local self = M
-    self.offset = (self.offset or 0) - delta
+    self.offset, self.anchor = (self.offset or 0) - delta, nil
     GameTooltip:Hide()
     Update(self)
 end
@@ -1308,12 +1351,16 @@ M.OnEnable = function(self)
     end
     pcall(ev.RegisterUnitEvent, ev, "UNIT_QUEST_LOG_CHANGED", "player")
     ev:SetScript("OnEvent", function(_, event)
-        if event == "UPDATE_UI_WIDGET" and not self.widgets then return end
+        if event == "UPDATE_UI_WIDGET" then
+            if self.widgets and not self.paused then QueueSlow(self) end
+            return
+        end
         if event == "BAG_UPDATE_COOLDOWN" then
             if not self.paused then UpdateItemCooldowns(self) end
             return
         end
         if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
+            self.offset, self.anchor = 0, nil
             ChooseTracker(self)
         elseif event == "PLAYER_REGEN_ENABLED" then
             if self.pendingBlizzard ~= nil then SetBlizzardHidden(self, self.pendingBlizzard) end

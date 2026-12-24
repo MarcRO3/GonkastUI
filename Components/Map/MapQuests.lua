@@ -285,12 +285,14 @@ local function MakeRow()
     b.track = track
     track:SetScript("OnClick", function() Track(b.quest.id) end)
     local function Over() PaintGem(b) end
-    track:SetScript("OnEnter", function(self)
+    local function Tip(self)
         Over()
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText(Tracked(b.quest.id) and "Untrack" or "Track")
         GameTooltip:Show()
-    end)
+    end
+    track:SetScript("OnEnter", Tip)
+    track.UpdateTooltip = Tip
     track:SetScript("OnLeave", function() GameTooltip:Hide() Over() end)
     b:SetScript("OnEnter", Over)
     b:SetScript("OnLeave", Over)
@@ -320,7 +322,7 @@ local function PutQuest(q, y)
     b:SetPoint("TOPRIGHT", list.child, "TOPRIGHT", 0, -y)
     b.level:SetText(q.level and q.level > 0 and q.level or "")
     local c = Level(q.id)
-    if c then b.level:SetTextColor(c.r, c.g, c.b) end
+    if c then b.level:SetTextColor(c.r, c.g, c.b) else C.Paint(b.level, "sub") end
     b.name:SetText(q.title)
     b.seal:SetTexture(C.STATUS_ICONS[Call(C_QuestLog.IsComplete, q.id) and "seal_ready" or "seal_norm"])
     local goals = Goals(q.id, q.index, MAX_LINES)

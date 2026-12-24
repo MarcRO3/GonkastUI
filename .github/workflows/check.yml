@@ -1,0 +1,28 @@
+name: Check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lua:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lua and luacheck
+        run: sudo apt-get update && sudo apt-get install -y lua5.1 lua-check
+      - name: luacheck
+        run: luacheck . -q
+      - name: Settings migration tests
+        run: lua5.1 tests/migrations.lua
+      - name: Mail tests
+        run: lua5.1 tests/mail.lua
+      - name: Bags tests
+        run: lua5.1 tests/bags.lua
+      - name: Tracker tests
+        run: lua5.1 tests/tracker.lua
+      - name: Model tests
+        run: lua5.1 tests/models.lua

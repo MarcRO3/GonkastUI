@@ -236,7 +236,7 @@ local function BuildRing()
 end
 
 P.Dress = function()
-    V.trying = nil
+    V.trying, V.asked = nil, nil
     V.cam, V.step = nil, nil
     V.model:SetUnit("player")
     V.model:SetFacing(V.model.turn or 0)
@@ -272,6 +272,7 @@ P.OpenStage = function()
     V.zoom, V.zoomWant = 0, 0
     if V.flat then V.stand:SetAlpha(1) end
     if V.tight then Box(false) end
+    V.model.turn = 0
     P.Dress()
     if V.model.SetPortraitZoom then V.model:SetPortraitZoom(0) end
 end

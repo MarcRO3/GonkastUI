@@ -308,7 +308,7 @@ local function Apply(self, a)
         m:SetAlpha(a)
         if a <= 0.01 then
             if m:IsShown() then m:Hide() end
-        elseif not m:IsShown() then
+        elseif not m:IsShown() and not m.__gonkFlat then
             m:Show()
         end
     end

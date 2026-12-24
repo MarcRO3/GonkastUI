@@ -1,6 +1,6 @@
 ## Interface: 120100, 120105, 16001
 ## Title: |cfff06018Gonkast|r|cff60c43eUI|r
-## Notes: Gonkast's complete interface: unit frames, nameplates, action bars, cast bars, bags, chat, radial menu, minimap, quest tracker, tooltips, game menu and 5 skins.
+## Notes: Gonkast's complete interface: unit frames, nameplates, action bars, cast bars, bags, chat, radial menu, minimap, quest tracker, tooltips, game menu and 6 skins.
 ## Author: Gonkast
 ## Version: 1.4.0
 ## Category: User Interface
@@ -13,6 +13,7 @@ Libs\Libs.xml
 Core\Private.lua
 Core\Client.lua
 Core\Errors.lua
+Core\Migrations.lua
 Core\API\Secrets.lua
 Core\API\Media.lua
 Core\API\Units.lua

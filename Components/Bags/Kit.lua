@@ -118,6 +118,24 @@ local function Medal(win, strip, art)
     return b
 end
 
+-- Also stops when the window closes halfway: it would come back stuck to the cursor
+local function Drag(head, F, moved)
+    local moving
+    local function Drop()
+        if not moving then return end
+        moving = nil
+        F:StopMovingOrSizing()
+        if moved then moved() end
+    end
+    head:RegisterForDrag("LeftButton")
+    head:SetScript("OnDragStart", function()
+        moving = true
+        F:StartMoving()
+    end)
+    head:SetScript("OnDragStop", Drop)
+    head:SetScript("OnHide", Drop)
+end
+
 local function Header(F, name, texture, moved, search)
     local head = CreateFrame("Frame", nil, F)
     head:SetPoint("TOPLEFT", F, "TOPLEFT", PAD, -14)
@@ -125,12 +143,7 @@ local function Header(F, name, texture, moved, search)
     head:SetHeight(48)
     head:EnableMouse(true)
     if Pad then Pad.Pass(head) end
-    head:RegisterForDrag("LeftButton")
-    head:SetScript("OnDragStart", function() F:StartMoving() end)
-    head:SetScript("OnDragStop", function()
-        F:StopMovingOrSizing()
-        moved({ "BOTTOMLEFT", "BOTTOMLEFT", F:GetLeft(), F:GetBottom() })
-    end)
+    Drag(head, F, function() moved({ "BOTTOMLEFT", "BOTTOMLEFT", F:GetLeft(), F:GetBottom() }) end)
     local orb = head:CreateTexture(nil, "ARTWORK")
     orb:SetSize(46, 46)
     orb:SetPoint("LEFT", head, "LEFT", 8, -3)
@@ -298,6 +311,6 @@ end
 
 for name, fn in pairs({
     Text = Text, EdgeColor = EdgeColor, ArtButton = ArtButton, Inset = Inset,
-    Strip = Strip, Medal = Medal, Header = Header, Window = Window,
+    Strip = Strip, Medal = Medal, Drag = Drag, Header = Header, Window = Window,
     Banish = Banish, Scroller = Scroller, NavTab = NavTab, Say = Say,
 }) do Kit[name] = fn end

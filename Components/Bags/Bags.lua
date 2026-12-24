@@ -70,8 +70,8 @@ local KEYS = (Enum and Enum.BagIndex and Enum.BagIndex.Keyring) or KEYRING_CONTA
 
 local function Call(fn, ...)
     if type(fn) ~= "function" then return end
-    local ok, a, b, c, d, e = pcall(fn, ...)
-    if ok then return a, b, c, d, e end
+    local ok, a, b, c, d, e, f, g = pcall(fn, ...)
+    if ok then return a, b, c, d, e, f, g end
 end
 
 local function ItemInfo(link) return ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(link) end
@@ -143,6 +143,19 @@ local function WornLevel(slot)
     return w.level, w.link
 end
 
+-- Cloth 1, leather 2, mail 3, plate 4. Cloaks are cloth for everyone, so they don't count
+local function Weight(class, sub, equip)
+    if class == 4 and equip ~= "INVTYPE_CLOAK" and sub and sub >= 1 and sub <= 4 then return sub end
+end
+
+local function Lighter(it, link)
+    local mine = link and Weight(it.class, it.subclass, it.equip)
+    if not mine then return false end
+    local _, _, _, equip, _, class, sub = Call(ItemInstant, link)
+    local now = Weight(class, sub, equip)
+    return now ~= nil and mine < now
+end
+
 local function HasRanged()
     local fn = C_PaperDollInfo and C_PaperDollInfo.IsRangedSlotShown
     if fn then return Call(fn) and true or false end
@@ -162,9 +175,9 @@ local function IsUpgrade(it)
         return main ~= nil and off ~= nil and it.level > math.max(main, off)
     end
     for _, slot in ipairs(slots) do
-        local level = WornLevel(slot)
+        local level, link = WornLevel(slot)
         if slot == 17 and twoHand then level = main end
-        if level and it.level > level then return true end
+        if level and it.level > level and not Lighter(it, link) then return true end
     end
     return false
 end
@@ -213,8 +226,8 @@ local function ReadItem(bag, slot, ci)
         it.quality = ci.quality or quality or 1
         it.level, it.price, it.maxStack, it.known = level, price, stack, true
     end
-    local okI, _, kindI, subI, equip, _, classID = pcall(ItemInstant, ci.itemID)
-    if okI then it.class, it.kind, it.sub, it.equip = classID, it.kind or kindI, it.sub or subI, equip end
+    local okI, _, kindI, subI, equip, _, classID, subID = pcall(ItemInstant, ci.itemID)
+    if okI then it.subclass, it.class, it.kind, it.sub, it.equip = subID, classID, it.kind or kindI, it.sub or subI, equip end
     it.name = it.name or ci.itemName or (link and link:match("%[(.-)%]")) or ("Item " .. ci.itemID)
     it.group = it.quality == 0 and "junk" or CLASS_GROUP[it.class or -1] or "misc"
     if it.class == 2 or it.class == 4 then
@@ -226,7 +239,7 @@ local function ReadItem(bag, slot, ci)
     it.search = (it.name .. " " .. (it.kind or "") .. " " .. (it.sub or "") .. " " .. (it.spot or "")):lower()
     if link and it.known then
         known[link] = { name = it.name, kind = it.kind, sub = it.sub, quality = it.quality, level = it.level, price = it.price,
-            maxStack = it.maxStack, known = true, class = it.class, equip = it.equip, group = it.group, spot = it.spot, search = it.search }
+            maxStack = it.maxStack, known = true, class = it.class, subclass = it.subclass, equip = it.equip, group = it.group, spot = it.spot, search = it.search }
     end
     if ci.hasNoValue then it.price = 0 end
     it.fav = IsFavorite(it.id)
@@ -444,7 +457,7 @@ local function Money(v, max)
     return #out > 0 and table.concat(out, "  ") or "0" .. CoinIcon(COIN[3][2])
 end
 
-local Refresh, Layout
+local Refresh, Layout, Slide
 
 local function AtMerchant() return MerchantFrame and MerchantFrame:IsShown() and true or false end
 
@@ -600,8 +613,7 @@ end
 local function Scroll(self, delta)
     local win = Owner(self)
     if win ~= F then return win.Wheel(delta) end
-    offset = offset - delta * (IsGrid() and CELL + GAP or 2)
-    Layout()
+    Slide(offset - delta * (IsGrid() and CELL + GAP or 2))
 end
 
 local function ToggleGroup(btn)
@@ -677,8 +689,17 @@ local function ItemButton(view, bag, slot, parent)
     return b
 end
 
+-- Lets a right click on the star reach the item. Not allowed in combat: those wait for Stock
+local lateStars = {}
+local function PassRight(star)
+    if not star.SetPassThroughButtons then return end
+    if InCombatLockdown() then lateStars[star] = true else pcall(star.SetPassThroughButtons, star, "RightButton") end
+end
+
 local function Stock()
     if not F or InCombatLockdown() then return end
+    for star in pairs(lateStars) do PassRight(star) end
+    wipe(lateStars)
     for _, bag in ipairs(BagList()) do
         for slot = 1, (Call(C_Container.GetContainerNumSlots, bag) or 0) do
             ItemButton("list", bag, slot)
@@ -718,7 +739,7 @@ local function MakeStar(row, w, h, size)
     star:SetScript("OnClick", StarClick)
     star:SetScript("OnEnter", StarEnter)
     star:SetScript("OnLeave", RowLeave)
-    if star.SetPassThroughButtons and not InCombatLockdown() then pcall(star.SetPassThroughButtons, star, "RightButton") end
+    PassRight(star)
     star:EnableMouseWheel(true)
     star:SetScript("OnMouseWheel", Scroll)
     star:Hide()
@@ -1044,6 +1065,7 @@ end
 
 local function LayoutGrid()
     local total, n, hit = Flow(F, blocks, M.query)
+    F.gridTotal = total
     M.gridH = math.max(M.gridH or GRID_MIN, math.min(GRID_MAX, total + 12))
     Resize(GRID_TOP, M.gridH)
     local shown = M.gridH - 12
@@ -1063,6 +1085,16 @@ local function LayoutGrid()
     Track(shown, total)
     F.empty:SetShown(n == 0)
     F.empty:SetText("Nothing here")
+end
+
+-- The grid is already drawn whole, so it only has to move; the list has to fill its rows again
+Slide = function(to)
+    offset = to
+    if not (IsGrid() and M.gridH and F.gridTotal) then return Layout() end
+    local shown = M.gridH - 12
+    offset = math.max(0, math.min(math.max(0, F.gridTotal - shown), offset))
+    F.scroll:SetVerticalScroll(offset)
+    Track(shown, F.gridTotal)
 end
 
 local first
@@ -1436,7 +1468,7 @@ local function BuildList()
     end
     local function Drag(self)
         local new = math.floor(self.o0 + (self.y0 - CursorY(self)) / math.max(1, self.travel) * self.max + 0.5)
-        if new ~= offset then offset = new; Layout() end
+        if new ~= offset then Slide(new) end
     end
     local function Stop(self) self:SetScript("OnUpdate", nil) end
     thumb:SetScript("OnMouseDown", function(self)

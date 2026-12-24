@@ -7,6 +7,7 @@ local Safe = P.Safe
 local GREEN, RED, AMBER = { 0.36, 0.88, 0.32 }, { 0.92, 0.26, 0.18 }, { 0.96, 0.72, 0.20 }
 local WORN, BROKEN = 0.5, 0.25
 local MENU_H = 420
+local TRY_WAIT, TRIES = 0.25, 8
 local ENCHANTS = {
     retail = { [1] = true, [3] = true, [5] = true, [7] = true, [8] = true, [11] = true, [12] = true, [16] = true },
     forever = { [5] = true, [8] = true, [9] = true, [10] = true, [15] = true, [16] = true, [17] = true },
@@ -121,9 +122,29 @@ X.Compare = function(tip, new, old)
 end
 
 X.Undress = function()
+    V.asked = nil
     if not V.trying then return end
     V.trying = nil
     if V.model.Dress then V.model:Dress() else P.Dress() end
+end
+
+-- The game may still be loading the item, or not let this character wear it
+local function Wear(link, ask, left)
+    local why = Enum and Enum.ItemTryOnReason or {}
+    local ok, result = pcall(V.model.TryOn, V.model, link)
+    if ok and result ~= nil and result == why.DataPending and left > 0 then
+        C_Timer.After(TRY_WAIT, function()
+            if V.asked == ask and V:IsVisible() then Wear(link, ask, left - 1) end
+        end)
+        return
+    end
+    V.asked = nil
+    if ok and (result == nil or result == why.Success) then
+        V.trying = link
+        P.Repaint()
+    else
+        UIErrorsFrame:AddMessage("Your character can't try that on", 1, 0.3, 0.3)
+    end
 end
 
 X.Try = function(link)
@@ -132,7 +153,8 @@ X.Try = function(link)
     local same = V.trying == link
     X.Undress()
     if same then return end
-    if pcall(m.TryOn, m, link) then V.trying = link end
+    V.asked = {}
+    Wear(link, V.asked, TRIES)
 end
 
 local function Titles()
