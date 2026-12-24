@@ -3,7 +3,9 @@ local _, ns = ...
 local M = ns:NewModule("Windows")
 M.label = "Game windows"
 M.standDowns = { "ElvUI", "Aurora", "NDui", "Skinner" }
-M.defaults = { profile = { popups = true, menus = true, friends = true, trade = true, trainer = true } }
+M.defaults = { profile = { popups = true, menus = true, friends = true, trade = true, trainer = true,
+    prompts = true, guild = true, inspect = true, macros = true, dressup = true, collections = true,
+    auction = true, addons = true, clock = true } }
 
 local C = ns.Canvas
 local Dress = ns.Dress
@@ -12,6 +14,23 @@ local Dress = ns.Dress
 local function OnOpen(frame, fn)
     fn(frame)
     frame:HookScript("OnShow", fn)
+end
+
+-- The rows of a list: the game reuses them, so each one is dressed the first time it shows
+local function Rows(list, dress)
+    if not (list and list.ForEachFrame) then return function() end end
+    local function All()
+        if list:GetView() then list:ForEachFrame(dress) end
+    end
+    if list.Update then hooksecurefunc(list, "Update", All) end
+    return All
+end
+
+-- Some titles have no name to reach them by, only their text
+local function TitleWith(frame, text)
+    for _, region in ipairs({ frame:GetRegions() }) do
+        if text and region:GetObjectType() == "FontString" and region:GetText() == text then Dress.Title(region) end
+    end
 end
 
 local function Popups()
@@ -137,11 +156,7 @@ end
 local function Trainer()
     local frame = ClassTrainerFrame
     if not frame then return end
-    local list = frame.ScrollBox
-    local function Rows()
-        if list and list.ForEachFrame and list:GetView() then list:ForEachFrame(TrainerRow) end
-    end
-    if list and list.Update then hooksecurefunc(list, "Update", Rows) end
+    local All = Rows(frame.ScrollBox, TrainerRow)
     OnOpen(frame, function()
         Dress.Window(frame, true)
         Dress.Fade(frame.BG)
@@ -150,8 +165,208 @@ local function Trainer()
         Dress.Button(frame.TrainButton, true)
         if frame.skillStepButton then TrainerRow(frame.skillStepButton) end
         Dress.Inside(frame)
-        Rows()
+        All()
     end)
+end
+
+local function Prompts()
+    local split = StackSplitFrame
+    if split and Dress.First(split) then
+        Dress.Fade(split.SingleItemSplitBackground)
+        Dress.Fade(split.MultiItemSplitBackground)
+        Dress.Panel(split, split, 22, 0)
+        local box = Dress.Box(split, 10)
+        -- Around the number, between the two arrows
+        box:ClearAllPoints()
+        box:SetPoint("CENTER", split, "CENTER", 2, 18)
+        box:SetSize(112, 24)
+        Dress.Button(split.OkayButton, true)
+        Dress.Button(split.CancelButton)
+    end
+    if ReadyCheckListenerFrame then
+        OnOpen(ReadyCheckListenerFrame, function(frame)
+            Dress.Window(frame)
+            local holder = frame.PortraitContainer
+            if holder then Dress.Ring(frame, holder.Portrait, holder:GetFrameLevel() - 1) end
+            Dress.Button(frame.YesButton, true)
+            Dress.Button(frame.NoButton)
+        end)
+    end
+    for _, name in ipairs({ "RolePollPopup", "LFDRoleCheckPopup" }) do
+        local popup = _G[name]
+        if popup then
+            OnOpen(popup, function(frame)
+                Dress.Button(_G[name .. "AcceptButton"], true)
+                Dress.Close(frame.CloseButton)
+                Dress.Inside(frame)
+            end)
+        end
+    end
+    if GuildInviteFrame then
+        OnOpen(GuildInviteFrame, function(frame)
+            Dress.Border(frame, -6)
+            Dress.Inside(frame)
+        end)
+    end
+end
+
+local function GuildRow(row)
+    if not (row.Background and row.Selection) or not Dress.First(row) then return end
+    Dress.Fade(row.Background)
+    Dress.Box(row, 12, -1)
+end
+
+local function Guild()
+    local frame = CommunitiesFrame
+    if not frame then return end
+    local list = frame.CommunitiesList
+    local All = Rows(list and list.ScrollBox, GuildRow)
+    OnOpen(frame, function()
+        Dress.Window(frame)
+        local overlay = frame.PortraitOverlay
+        -- On the overlay, which goes away when the window is made small
+        if overlay then Dress.Ring(overlay, overlay.Portrait, overlay:GetFrameLevel() - 1) end
+        if list and Dress.First(list) then
+            Dress.FadeTextures(list)
+            if list.FilligreeOverlay then Dress.FadeTextures(list.FilligreeOverlay) end
+            Dress.Box(list, 14, 2)
+            -- Its own border would be a second one around the same list
+            if list.InsetFrame and Dress.First(list.InsetFrame) then Dress.Fade(list.InsetFrame.NineSlice) end
+        end
+        Dress.Inside(frame)
+        All()
+    end)
+    for _, name in ipairs({ "CommunitiesGuildLogFrame", "CommunitiesGuildTextEditFrame" }) do
+        if _G[name] then
+            OnOpen(_G[name], function(window)
+                Dress.Border(window, -6)
+                Dress.Inside(window)
+            end)
+        end
+    end
+    if CommunitiesSettingsDialog then
+        OnOpen(CommunitiesSettingsDialog, function(window)
+            Dress.Button(window.Accept, true)
+            Dress.Inside(window)
+        end)
+    end
+end
+
+local function Inspect()
+    if not InspectFrame then return end
+    OnOpen(InspectFrame, function(frame)
+        Dress.Window(frame, true)
+        for _, side in ipairs({ "TopLeft", "TopRight", "BottomLeft", "BottomRight", "Left", "Right", "Top", "Bottom", "Bottom2" }) do
+            Dress.Fade(_G["InspectModelFrameBorder" .. side])
+        end
+        Dress.Inside(frame)
+    end)
+end
+
+local function Macros()
+    local frame = MacroFrame
+    if not frame then return end
+    OnOpen(frame, function()
+        Dress.Window(frame)
+        Dress.Ring(frame, MacroFramePortrait, frame:GetFrameLevel())
+        TitleWith(frame, CREATE_MACROS)
+        -- The line across is two pieces of one picture, and only the first has a name
+        local line = MacroHorizontalBarLeft
+        local picture = line and line:GetTexture()
+        for _, region in ipairs({ frame:GetRegions() }) do
+            if picture and region:GetObjectType() == "Texture" and region:GetTexture() == picture then Dress.Fade(region) end
+        end
+        Dress.Button(MacroSaveButton, true)
+        Dress.Inside(frame)
+    end)
+    if MacroPopupFrame then
+        OnOpen(MacroPopupFrame, function(popup)
+            local box = popup.BorderBox
+            Dress.Fade(popup.BG)
+            Dress.Border(box, 0, popup)
+            if box then Dress.Button(box.OkayButton, true) end
+            Dress.Inside(popup)
+        end)
+    end
+end
+
+local function DressingRoom()
+    if not DressUpFrame then return end
+    OnOpen(DressUpFrame, function(frame)
+        Dress.Window(frame, true)
+        for _, side in ipairs({ frame.SetSelectionPanel or false, frame.CustomSetDetailsPanel or false }) do
+            if side and side.BlackBackground and Dress.First(side) then
+                Dress.FadeAtlas(side, "dressingroom-sideframe")
+                Dress.Panel(side, side.BlackBackground, 22, 5)
+            end
+        end
+        Dress.Inside(frame)
+    end)
+end
+
+local function Collections()
+    if not CollectionsJournal then return end
+    OnOpen(CollectionsJournal, function(frame)
+        Dress.Window(frame, true)
+        Dress.Inside(frame)
+    end)
+end
+
+local function Auction()
+    if not AuctionHouseFrame then return end
+    OnOpen(AuctionHouseFrame, function(frame)
+        Dress.Window(frame, true)
+        for _, money in ipairs({ frame.MoneyFrameBorder or false, frame.MoneyFrame or false }) do
+            if money then Dress.FadeTextures(money) end
+        end
+        local search = frame.SearchBar
+        if search then
+            Dress.Square(search.FavoritesSearchButton)
+            Dress.Button(search.SearchButton, true)
+        end
+        for _, key in ipairs({ "ItemSellFrame", "CommoditiesSellFrame", "WoWTokenSellFrame" }) do
+            if frame[key] then Dress.Button(frame[key].PostButton, true) end
+        end
+        if frame.BuyDialog then Dress.Button(frame.BuyDialog.BuyNowButton, true) end
+        local function Refresh(holder, depth)
+            for _, child in ipairs({ holder:GetChildren() }) do
+                if not child:IsForbidden() then
+                    if child.RefreshButton then Dress.Square(child.RefreshButton) end
+                    if depth < 3 and not child.ScrollTarget then Refresh(child, depth + 1) end
+                end
+            end
+        end
+        Refresh(frame, 0)
+        Dress.Inside(frame)
+    end)
+end
+
+local function Addons()
+    if AddonList then
+        OnOpen(AddonList, function(frame)
+            Dress.Window(frame)
+            Dress.Button(frame.OkayButton, true)
+            Dress.Inside(frame)
+        end)
+    end
+    if AddonDialog then OnOpen(AddonDialog, function(frame) Dress.Inside(frame) end) end
+end
+
+local function Clock()
+    if TimeManagerFrame then
+        OnOpen(TimeManagerFrame, function(frame)
+            Dress.Window(frame)
+            Dress.Ring(frame, TimeManagerGlobe, frame:GetFrameLevel())
+            TitleWith(frame, TIMEMANAGER_TITLE)
+            Dress.Inside(frame)
+        end)
+    end
+    if StopwatchFrame then
+        OnOpen(StopwatchFrame, function(frame)
+            Dress.Plain(frame, 14)
+            Dress.Close(StopwatchCloseButton)
+        end)
+    end
 end
 
 M.GROUPS = {
@@ -160,6 +375,15 @@ M.GROUPS = {
     { "friends", "Friends", "Friends, raid and quick join", Friends },
     { "trade", "Trade", "Trading with another player", Trade },
     { "trainer", "Trainers", "Class and profession trainers", Trainer, "Blizzard_TrainerUI" },
+    { "prompts", "Small messages", "Splitting a stack, ready check, role check and guild invitations", Prompts },
+    { "guild", "Guild and communities", "Chat, members, news and settings", Guild, "Blizzard_Communities" },
+    { "inspect", "Inspect", "Another player's gear, PvP and guild", Inspect, "Blizzard_InspectUI" },
+    { "macros", "Macros", "Macros and choosing their icon", Macros, "Blizzard_MacroUI" },
+    { "dressup", "Dressing room", "Trying items on", DressingRoom },
+    { "collections", "Collections", "Mounts, pets, toys, heirlooms and appearances", Collections, "Blizzard_Collections" },
+    { "auction", "Auction house", "Buying, selling and your auctions", Auction, "Blizzard_AuctionHouseUI" },
+    { "addons", "Addon list", "The list opened from the game menu", Addons },
+    { "clock", "Clock", "Alarm, clock settings and stopwatch", Clock, "Blizzard_TimeManager" },
 }
 
 M.OnEnable = function(self)

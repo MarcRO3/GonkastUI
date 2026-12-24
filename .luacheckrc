@@ -30,6 +30,9 @@ read_globals = {
     -- Windows the addon dresses
     "AddFriendEntryFrameAcceptButton", "AddFriendEntryFrameCancelButton", "AddFriendFrame", "BattleNetInviteFrame", "ClassTrainerFrame", "ClassTrainerFrameMoneyBg",
     "FriendsFrame", "FriendsFrameBattlenetFrame", "FriendsFrameIcon", "FriendsFrameTitleText", "TradeFrame", "TradeFrameTradeButton",
+    "AddonDialog", "AddonList", "AuctionHouseFrame", "CREATE_MACROS", "CollectionsJournal", "CommunitiesFrame", "CommunitiesSettingsDialog", "DressUpFrame",
+    "GuildInviteFrame", "InspectFrame", "MacroFrame", "MacroFramePortrait", "MacroHorizontalBarLeft", "MacroPopupFrame", "MacroSaveButton",
+    "ReadyCheckListenerFrame", "StopwatchCloseButton", "StopwatchFrame", "TIMEMANAGER_TITLE", "TimeManagerFrame", "TimeManagerGlobe",
     "ACCEPT", "ADDONS", "ATTACHMENTS_MAX_RECEIVE", "ATTACHMENTS_MAX_SEND", "AbbreviateLargeNumbers",
     "AbbreviateNumbers", "Ambiguate", "AnchorUtil", "ArenaUtil", "AuraContainerItemEnchantmentSlot",
     "AuraContainerSortDirection", "AuraContainerSortMethod", "AuraUtil", "AutoCastOverlayManagerMixin",

@@ -9,13 +9,18 @@ ns.Dress = Dress
 
 local done = setmetatable({}, { __mode = "k" })
 local tabs = setmetatable({}, { __mode = "k" })
-local WHITE = { 1, 1, 1 }
+local WHITE, DIM = { 1, 1, 1 }, { 0.55, 0.55, 0.55 }
 local ART = {
-    button = { "Left", "Middle", "Right" },
+    button = { "Left", "Middle", "Center", "Right", "LeftSeparator", "RightSeparator" },
     edit = {
         "Left", "Middle", "Right", "Mid", "left", "middle", "right", "NineSlice",
         "TopLeftBorder", "TopRightBorder", "TopBorder", "BottomLeftBorder", "BottomRightBorder",
         "BottomBorder", "LeftBorder", "RightBorder", "MiddleBorder",
+        "IconSelectorPopupNameLeft", "IconSelectorPopupNameMiddle", "IconSelectorPopupNameRight",
+    },
+    text = {
+        "TopLeftTex", "TopTex", "TopRightTex", "LeftTex", "MiddleTex", "RightTex",
+        "BottomLeftTex", "BottomTex", "BottomRightTex",
     },
     tab = {
         "Left", "Middle", "Right", "LeftActive", "MiddleActive", "RightActive",
@@ -24,7 +29,12 @@ local ART = {
     pieces = { "Begin", "Middle", "End" },
     border = {
         "Bg", "Center", "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner",
-        "TopEdge", "BottomEdge", "LeftEdge", "RightEdge",
+        "TopEdge", "BottomEdge", "LeftEdge", "RightEdge", "TopBorder", "BottomBorder", "LeftBorder", "RightBorder",
+    },
+    lines = {
+        "InsetBorderTopLeft", "InsetBorderTopRight", "InsetBorderBottomLeft", "InsetBorderBottomRight",
+        "InsetBorderTop", "InsetBorderLeft", "InsetBorderRight",
+        "InsetBorderTopLeft2", "InsetBorderBottomLeft2", "InsetBorderLeft2",
     },
 }
 
@@ -54,6 +64,13 @@ local function FadeTextures(frame)
     end
 end
 
+-- For a piece that has no name, by the picture it shows
+local function FadeAtlas(frame, atlas)
+    for _, region in ipairs({ frame:GetRegions() }) do
+        if region:GetObjectType() == "Texture" and region:GetAtlas() == atlas then Fade(region) end
+    end
+end
+
 local function FadeStates(button)
     for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture", "GetHighlightTexture" }) do
         Fade(button[get] and button[get](button))
@@ -66,7 +83,7 @@ local function Backdrop(parent, level, bg, border, edge, inset, tile)
     local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     f:SetFrameLevel(level)
     f:SetBackdrop({
-        bgFile = C.SkinTga(bg), edgeFile = C.SkinTga(border),
+        bgFile = bg and C.SkinTga(bg), edgeFile = C.SkinTga(border),
         tile = true, tileSize = tile, edgeSize = edge,
         insets = { left = inset, right = inset, top = inset, bottom = inset },
     })
@@ -91,9 +108,11 @@ local function Panel(parent, region, edge, grow)
     return Around(Backdrop(parent, level, "window_bg", "window_border", edge, 7, 192), region, grow)
 end
 
--- A sunken box behind the contents of a frame, at its own level so the text stays on top
-local function Box(frame, edge, grow)
-    return Around(Backdrop(frame, frame:GetFrameLevel(), "inset_bg", "inset_border", edge, 3, 128), frame, grow or 0)
+-- A sunken box behind the contents of a frame, at its own level so the text stays on top.
+-- A hollow one is only the border, for frames that lie over the contents instead of under them
+local function Box(frame, edge, grow, hollow)
+    local bg = not hollow and "inset_bg" or nil
+    return Around(Backdrop(frame, frame:GetFrameLevel(), bg, "inset_border", edge, 3, 128), frame, grow or 0)
 end
 
 local function Single(button, widget, state, layer)
@@ -191,9 +210,40 @@ end
 
 Dress.Inset = function(inset)
     if not inset or not First(inset) then return end
+    -- Collections keep their wood: the names of what you lack are dark brown, made to be read on it
+    local hollow = inset.BackgroundTile or (inset.Bg and not inset.Bg:IsShown())
     Fade(inset.Bg)
+    Fade(inset.Background)
     Fade(inset.NineSlice)
-    Box(inset, 14)
+    Box(inset, 14, 0, hollow)
+end
+
+-- The box the game gives to notes and long texts
+Dress.Note = function(note)
+    if not note or not First(note) then return end
+    Fade(note.NineSlice)
+    Box(note, 12, 0, note.backdropColorAlpha == 0)
+end
+
+Dress.Text = function(scroll)
+    if not scroll or not First(scroll) then return end
+    FadeKeys(scroll, ART.text)
+    Box(scroll, 12, 4)
+end
+
+Dress.Header = function(header)
+    if not header or not First(header) then return end
+    Fade(header.Background)
+    Fade(header.TopTileStreaks)
+end
+
+-- A small square button with only an icon on it
+Dress.Square = function(button)
+    if not button or not First(button) then return end
+    for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture" }) do
+        Fade(button[get] and button[get](button))
+    end
+    Box(button, 10)
 end
 
 -- For art without a name of its own: everything drawn on the frame goes, and a box takes its place
@@ -203,10 +253,11 @@ Dress.Plain = function(frame, edge, grow)
     return Box(frame, edge or 12, grow)
 end
 
-Dress.Border = function(border)
+-- `under`: the frame to put ours in, when the border itself lies over the contents
+Dress.Border = function(border, grow, under)
     if not border or not First(border) then return end
     FadeKeys(border, ART.border)
-    Panel(border, border, 26, 0)
+    Panel(under or border, border, 26, grow or 0)
 end
 
 local function SyncTab(tab)
@@ -247,6 +298,38 @@ Dress.Tab = function(tab)
     SyncTab(tab)
 end
 
+-- Tabs on the side of a window. The icon is the game's; the chosen one has a bright border
+local sides = setmetatable({}, { __mode = "k" })
+local function SyncSide(tab)
+    local box = sides[tab]
+    if not box then return end
+    local c = tab.SelectedTexture:IsShown() and C.Color("title") or DIM
+    box:SetBackdropBorderColor(c[1], c[2], c[3])
+end
+
+Dress.SideTab = function(tab)
+    if not tab then return end
+    if First(tab) then
+        Fade(tab.Background)
+        Fade(tab.SelectedTexture)
+        local box = Backdrop(tab, tab:GetFrameLevel(), "inset_bg", "inset_border", 12, 3, 128)
+        box:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, -1)
+        box:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -6, 1)
+        sides[tab] = box
+        if tab.SetChecked then hooksecurefunc(tab, "SetChecked", SyncSide) end
+    end
+    SyncSide(tab)
+end
+
+-- The small ones of the guild window: the game already lights the chosen one
+Dress.IconTab = function(tab)
+    if not tab or not First(tab) then return end
+    for _, region in ipairs({ tab:GetRegions() }) do
+        if region:GetObjectType() == "Texture" and region:GetDrawLayer() == "BORDER" then Fade(region) end
+    end
+    Box(tab, 10, 4)
+end
+
 local function Stepper(button, arrow)
     if not button then return end
     Fade(button.Texture)
@@ -256,8 +339,19 @@ local function Stepper(button, arrow)
     t:SetPoint("CENTER")
 end
 
+Dress.Resize = function(frame)
+    if not frame or not First(frame) then return end
+    for key, arrow in pairs({ MaximizeButton = "skin/page_arrow_up", MinimizeButton = "skin/page_arrow_down" }) do
+        local button = frame[key]
+        FadeStates(button)
+        Box(button, 8, -2)
+        Stepper(button, arrow)
+    end
+end
+
 Dress.Scroll = function(bar)
     if not bar or not First(bar) then return end
+    Fade(bar.Background)
     local track, thumb = bar.Track, bar.Track.Thumb
     FadeKeys(track, ART.pieces)
     FadeKeys(thumb, ART.pieces)
@@ -307,17 +401,30 @@ Dress.Window = function(window, portrait)
     if portrait and box and box.portrait then Dress.Ring(window, box.portrait, Below(box)) end
 end
 
+local function IsClose(button)
+    local t = button.GetNormalTexture and button:GetNormalTexture()
+    return t and t.GetAtlas and t:GetAtlas() == "RedButton-Exit"
+end
+
 -- What each piece is, by the parts every template of the game gives it
 local function Piece(f)
     local kind = f:GetObjectType()
     if kind == "EditBox" then return Dress.Edit end
-    if kind == "CheckButton" then return f.Text and Dress.Check end
+    if kind == "ScrollFrame" then return f.TopLeftTex and Dress.Text end
+    if kind == "CheckButton" then return f.IconOverlay and Dress.IconTab or f.Text and Dress.Check end
+    if f.SetFillToInterior and f.SelectedTexture then return Dress.SideTab end
     if f.LeftActive and f.RightActive then return Dress.Tab end
     if f.Background and f.Text and (f.Arrow or f.ResetButton) then return Dress.Dropdown end
-    if kind == "Button" then return f.Left and f.Middle and f.Right and Dress.Button end
+    if kind == "Button" and f.Left and f.Right and (f.Middle or f.Center) then return Dress.Button end
+    if kind == "Button" and IsClose(f) then return Dress.Close end
     if f.Track and f.Track.Thumb then return Dress.Scroll end
     if f.layoutType == "Dialog" then return Dress.Border end
+    if f.layoutType == "TooltipDefaultLayout" then return f.NineSlice and Dress.Note end
+    if f.MaximizeButton and f.MinimizeButton then return Dress.Resize end
+    if f.Background and f.TopTileStreaks then return Dress.Header end
+    if f.Bg and f.BorderTopLeft and f.BorderBottomRight then return Dress.Plain end
     if f.NineSlice and f.Bg then return f.TitleContainer and Dress.Window or Dress.Inset end
+    if f.NineSlice and f.Background then return Dress.Inset end
 end
 
 -- Goes over everything inside a window. The rows of a list are left alone: the game reuses them
@@ -328,9 +435,11 @@ Dress.Inside = function(frame, depth)
         if not child:IsForbidden() then
             local dress = not done[child] and Piece(child)
             if dress then dress(child) end
+            if child.InsetBorderTopLeft and Usable(child) then FadeKeys(child, ART.lines) end
             if not child.ScrollTarget then Dress.Inside(child, depth + 1) end
         end
     end
 end
 
-Dress.Fade, Dress.First, Dress.Box, Dress.Panel = Fade, First, Box, Panel
+Dress.Fade, Dress.First, Dress.Box, Dress.Panel, Dress.Title = Fade, First, Box, Panel, Title
+Dress.FadeTextures, Dress.FadeAtlas = FadeTextures, FadeAtlas

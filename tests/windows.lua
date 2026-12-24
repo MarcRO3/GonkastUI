@@ -47,7 +47,11 @@ API.GetHeight = function() return 22 end
 API.GetName = function(s) return real[s].name end
 API.GetAtlas = function(s) return real[s].atlas end
 API.SetTexture = function(s, v) real[s].texture = v end
+API.GetTexture = function(s) return real[s].texture end
+API.GetText = function(s) return real[s].text end
+API.GetDrawLayer = function(s) return real[s].layer end
 API.SetBackdrop = function(s, v) real[s].backdrop = v end
+API.SetBackdropBorderColor = function(s, r) real[s].color = r end
 API.HookScript = function(s, k, fn) local h = real[s].hooks; h[k] = h[k] or {}; table.insert(h[k], fn) end
 API.SetScript = function(s, k, fn) real[s].hooks[k] = { fn } end
 for _, k in ipairs({ "SetPoint", "ClearAllPoints", "SetAllPoints", "SetSize", "SetWidth", "SetHeight", "SetTexCoord", "SetColorTexture", "SetVertexColor", "SetBlendMode", "SetDesaturated", "SetTextColor", "SetParent", "EnableMouse" }) do API[k] = function() end end
@@ -136,6 +140,20 @@ local trade = Window("TradeFrame")
 trade.RecipientOverlay = Keys(CreateFrame("Frame", nil, trade), "portrait", "portraitFrame")
 Button(trade, "TradeFrameTradeButton")
 TradePlayerItem1NameFrame, TradePlayerItem1SlotTexture = trade:CreateTexture(), trade:CreateTexture()
+
+local split = Keys(CreateFrame("Frame", "StackSplitFrame"), "SingleItemSplitBackground", "MultiItemSplitBackground")
+split.OkayButton, split.CancelButton = Button(split), Button(split)
+local ready = Window("ReadyCheckListenerFrame")
+ready.PortraitContainer.Portrait = ready.PortraitContainer:CreateTexture()
+ready.YesButton, ready.NoButton, ready.Inset, ready.CloseButton = Button(ready), Button(ready), nil, nil
+CreateFrame("Frame", "LFDRoleCheckPopup"); LFDRoleCheckPopup.Border = Border(LFDRoleCheckPopup)
+Button(LFDRoleCheckPopup, "LFDRoleCheckPopupAcceptButton")
+Window("AddonList"); AddonList.OkayButton = Keys(CreateFrame("Button", nil, AddonList), "Left", "Center", "Right")
+local room = Window("DressUpFrame")
+room.CustomSetDetailsPanel = Keys(CreateFrame("Frame", nil, room), "BlackBackground", "frame")
+real[room.CustomSetDetailsPanel.frame].atlas = "dressingroom-sideframe"
+room.size = CreateFrame("Frame", nil, room)
+room.size.MaximizeButton, room.size.MinimizeButton = Button(room.size, nil, true), Button(room.size, nil, true)
 
 local function Alpha(o) return real[o].alpha end
 local function Ours(f) local n = 0; for _, k in ipairs(real[f].kids) do if real[k].ours then n = n + 1 end end return n end
@@ -255,19 +273,106 @@ trainer.ScrollBox.GetView = function() return true end
 trainer.ScrollBox.ForEachFrame = function(_, fn) for _, r in ipairs(rows) do fn(r) end end
 sealed = true
 events.ADDON_LOADED(nil, "Blizzard_TrainerUI")
-Check("dresses it when it loads, and stops listening", Alpha(trainer.NineSlice) == 0 and Alpha(trainer.BG) == 0 and not events.ADDON_LOADED)
+Check("dresses it when it loads, and waits for the others", Alpha(trainer.NineSlice) == 0 and Alpha(trainer.BG) == 0 and events.ADDON_LOADED ~= nil)
 rows[1] = row
 trainer.ScrollBox:Update()
 trainer.ScrollBox:Update()
 Check("its rows, once each", Alpha(real[row].GetNormalTexture) == 0 and Ours(row) == 1)
+
+-- Second group of windows. The list of a side panel, a border laid over the contents, side tabs...
+local function Load(addon) sealed = true; events.ADDON_LOADED(nil, addon); sealed = false end
+local function Mine(f, i) local n = 0; for _, k in ipairs(real[f].kids) do if real[k].ours then n = n + 1; if n == (i or 1) then return real[k] end end end end
+sealed = false
+Check("split a stack: art, box and buttons", Alpha(split.SingleItemSplitBackground) == 0 and Alpha(split.MultiItemSplitBackground) == 0 and Ours(split) == 3 and OurArt(split.OkayButton) > 0)
+Check("ready check: window, medallion and buttons", Alpha(ready.NineSlice) == 0 and Ours(ready) == 3 and OurArt(ready.YesButton) > 0)
+Check("role check: dialog and its accept button", Alpha(LFDRoleCheckPopup.Border.TopEdge) == 0 and OurArt(LFDRoleCheckPopupAcceptButton) > 0)
+Check("addon list: buttons of three pieces", Alpha(AddonList.OkayButton.Center) == 0 and OurArt(AddonList.OkayButton) > 0)
+Check("dressing room: side panel keeps its backdrop, resize buttons", Alpha(room.CustomSetDetailsPanel.frame) == 0 and Alpha(room.CustomSetDetailsPanel.BlackBackground) == 1 and Ours(room.CustomSetDetailsPanel) == 2 and OurArt(room.size.MaximizeButton) > 0)
+
+local guild = Window("CommunitiesFrame")
+guild.PortraitOverlay = Keys(CreateFrame("Frame", nil, guild), "Portrait", "TabardEmblem")
+guild.CommunitiesList = Keys(CreateFrame("Frame", nil, guild), "Bg", "TopFiligree")
+guild.CommunitiesList.FilligreeOverlay = Keys(CreateFrame("Frame", nil, guild.CommunitiesList), "TopBar")
+guild.CommunitiesList.InsetFrame = Inset(guild.CommunitiesList); guild.CommunitiesList.InsetFrame.Bg:Hide()
+local club = Keys(CreateFrame("Button"), "Background", "Selection", "Icon")
+local clubs = CreateFrame("Frame", nil, guild.CommunitiesList)
+guild.CommunitiesList.ScrollBox, clubs.ScrollTarget, clubs.Update = clubs, CreateFrame("Frame"), function() end
+clubs.GetView, clubs.ForEachFrame = function() return true end, function(_, fn) fn(club) end
+guild.MemberList = CreateFrame("Frame", nil, guild)
+guild.MemberList.InsetFrame = Inset(guild.MemberList); guild.MemberList.InsetFrame.Bg:Hide()
+guild.MemberList.ColumnDisplay = Keys(CreateFrame("Frame", nil, guild.MemberList), "Background", "TopTileStreaks", "InsetBorderTopLeft", "InsetBorderLeft")
+guild.ChatTab = Keys(CreateFrame("CheckButton", nil, guild), "Icon", "IconOverlay")
+guild.ChatTab.back = guild.ChatTab:CreateTexture(nil, "BORDER")
+guild.log = CreateFrame("Frame", "CommunitiesGuildLogFrame"); Keys(guild.log, "Bg", "TopBorder")
+guild.log.x = Button(guild.log, nil, true); real[real[guild.log.x].GetNormalTexture].atlas = "RedButton-Exit"
+guild.log.close = Button(guild.log, "CommunitiesGuildLogFrameCloseButton")
+guild.log.note = CreateFrame("Frame", nil, guild.log); guild.log.note.layoutType, guild.log.note.NineSlice = "TooltipDefaultLayout", CreateFrame("Frame", nil, guild.log.note)
+guild.text = Keys(CreateFrame("ScrollFrame", nil, guild), "TopLeftTex", "MiddleTex")
+Load("Blizzard_Communities")
+Check("a frame laid over a list only gets a border", Mine(guild.MemberList.InsetFrame).backdrop.edgeFile and not Mine(guild.MemberList.InsetFrame).backdrop.bgFile and Alpha(guild.MemberList.InsetFrame.NineSlice) == 0)
+Check("one border around the guild list", Ours(guild.CommunitiesList) == 1 and Ours(guild.CommunitiesList.InsetFrame) == 0 and Alpha(guild.CommunitiesList.InsetFrame.NineSlice) == 0 and Alpha(guild.CommunitiesList.FilligreeOverlay.TopBar) == 0)
+Check("guild rows keep icon and selection", Alpha(club.Background) == 0 and Alpha(club.Selection) == 1 and Alpha(club.Icon) == 1 and Ours(club) == 1)
+Check("the medallion goes away with the portrait", Ours(guild.PortraitOverlay) == 1 and Alpha(guild.PortraitOverlay.TabardEmblem) == 1)
+Check("column titles and loose lines", Alpha(guild.MemberList.ColumnDisplay.Background) == 0 and Alpha(guild.MemberList.ColumnDisplay.InsetBorderLeft) == 0)
+Check("side tabs keep their icon", Alpha(guild.ChatTab.back) == 0 and Alpha(guild.ChatTab.Icon) == 1)
+Check("a close button is told from one with text", OurArt(guild.log.x) == 3 and Alpha(guild.log.close.Left) == 0 and Alpha(guild.log.TopBorder) == 0)
+Check("notes and long texts", Alpha(guild.log.note.NineSlice) == 0 and Ours(guild.log.note) == 1 and Alpha(guild.text.MiddleTex) == 0 and Ours(guild.text) == 1)
+
+local inspect = Window("InspectFrame")
+InspectModelFrameBorderTop = inspect:CreateTexture()
+local side = Keys(CreateFrame("Frame", nil, inspect), "Background", "SelectedTexture", "Icon")
+side.SetFillToInterior, side.SetChecked = function() end, function(s, on) real[s.SelectedTexture].shown = on end
+side:SetChecked(false)
+Load("Blizzard_InspectUI")
+local box = Mine(side)
+local was = box.color
+side:SetChecked(true)
+Check("inspect: side tabs light the chosen one", Alpha(InspectModelFrameBorderTop) == 0 and Alpha(side.Background) == 0 and was < 1 and box.color == 1)
+
+local macros = Window("MacroFrame")
+MacroFramePortrait, MacroHorizontalBarLeft, macros.bar, macros.slot = macros:CreateTexture(), macros:CreateTexture(), macros:CreateTexture(), macros:CreateTexture()
+MacroHorizontalBarLeft:SetTexture(7); macros.bar:SetTexture(7); macros.slot:SetTexture(8)
+CREATE_MACROS = "Create"
+local icons = Keys(CreateFrame("Frame", "MacroPopupFrame", macros), "BG")
+icons.BorderBox = Keys(CreateFrame("Frame", nil, icons), "TopEdge"); real[icons.BorderBox].level = 50
+icons.BorderBox.OkayButton = Button(icons.BorderBox)
+Load("Blizzard_MacroUI")
+Check("macros: the line across, not the slot", Alpha(MacroHorizontalBarLeft) == 0 and Alpha(macros.bar) == 0 and Alpha(macros.slot) == 1)
+Check("choosing an icon: ours stays under the icons", Ours(icons.BorderBox) == 0 and Ours(icons) == 2 and Mine(icons, 2).level < 50 and Alpha(icons.BorderBox.TopEdge) == 0)
+
+local journal = Window("CollectionsJournal")
+journal.wood = Inset(journal); Keys(journal.wood, "BackgroundTile")
+journal.count = Keys(CreateFrame("Frame", nil, journal), "Bg", "BorderTopLeft", "BorderBottomRight")
+real[journal].protected, combat = true, true
+Load("Blizzard_Collections")
+Check("collections wait out the fight", Alpha(journal.NineSlice) == 1 and Ours(journal) == 0)
+combat = false; sealed = true; Fire(journal, "OnShow"); sealed = false
+Check("collections: dark names keep the wood behind them", Alpha(journal.NineSlice) == 0 and Alpha(journal.wood.BackgroundTile) == 1 and not Mine(journal.wood).backdrop.bgFile and Alpha(journal.count.Bg) == 0)
+
+local auction = Window("AuctionHouseFrame")
+auction.ItemList = Keys(CreateFrame("Frame", nil, auction), "Background"); auction.ItemList.NineSlice = CreateFrame("Frame", nil, auction.ItemList)
+auction.ItemList.RefreshFrame = CreateFrame("Frame", nil, auction.ItemList)
+auction.ItemList.RefreshFrame.RefreshButton = Button(auction.ItemList.RefreshFrame, nil, true)
+Keys(auction.ItemList.RefreshFrame.RefreshButton, "Icon")
+Load("Blizzard_AuctionHouseUI")
+local refresh = auction.ItemList.RefreshFrame.RefreshButton
+Check("auction house: lists and icon buttons", Alpha(auction.ItemList.Background) == 0 and Ours(auction.ItemList) == 1 and Alpha(real[refresh].GetNormalTexture) == 0 and Alpha(refresh.Icon) == 1 and Ours(refresh) == 1)
+
+local clock = Window("TimeManagerFrame"); TimeManagerGlobe = clock:CreateTexture()
+CreateFrame("Frame", "StopwatchFrame"):CreateTexture()
+Load("Blizzard_TimeManager")
+Check("clock and stopwatch", Alpha(clock.NineSlice) == 0 and Alpha(TimeManagerGlobe) == 1 and Ours(StopwatchFrame) == 1)
+Check("stops listening once all have loaded", not events.ADDON_LOADED)
 
 Check("no errors", errors == 0)
 Check("the game's frames were not written on, moved, resized or shown: " .. table.concat(broken, ", "), #broken == 0)
 
 -- A client without some of these windows
 errors = 0
-for _, name in ipairs({ "FriendsFrame", "AddFriendFrame", "TradeFrame", "StaticPopup1", "StaticPopup2", "StaticPopup3", "StaticPopup4", "MenuStyle1Mixin", "MenuStyle2Mixin", "ClassTrainerFrame" }) do _G[name] = nil end
-loaded.Blizzard_TrainerUI = true
+for _, name in ipairs({ "FriendsFrame", "AddFriendFrame", "TradeFrame", "StaticPopup1", "StaticPopup2", "StaticPopup3", "StaticPopup4", "MenuStyle1Mixin", "MenuStyle2Mixin", "ClassTrainerFrame",
+    "StackSplitFrame", "ReadyCheckListenerFrame", "LFDRoleCheckPopup", "CommunitiesFrame", "CommunitiesGuildLogFrame", "InspectFrame", "MacroFrame",
+    "MacroPopupFrame", "DressUpFrame", "CollectionsJournal", "AuctionHouseFrame", "AddonList", "TimeManagerFrame", "StopwatchFrame" }) do _G[name] = nil end
+for _, g in ipairs(M.GROUPS) do if g[5] then loaded[g[5]] = true end end
 M:OnEnable()
 Check("missing windows are skipped", errors == 0)
 
