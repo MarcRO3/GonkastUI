@@ -5,7 +5,7 @@ M.label = "Game windows"
 M.standDowns = { "ElvUI", "Aurora", "NDui", "Skinner" }
 M.defaults = { profile = { popups = true, menus = true, friends = true, trade = true, trainer = true,
     prompts = true, guild = true, inspect = true, macros = true, dressup = true, collections = true,
-    auction = true, addons = true, clock = true } }
+    auction = true, addons = true, clock = true, character = true } }
 
 local C = ns.Canvas
 local Dress = ns.Dress
@@ -263,6 +263,14 @@ local function Inspect()
     end)
 end
 
+local function IconPicker(popup)
+    local box = popup.BorderBox
+    Dress.Fade(popup.BG)
+    Dress.Border(box, 0, popup)
+    if box then Dress.Button(box.OkayButton, true) end
+    Dress.Inside(popup)
+end
+
 local function Macros()
     local frame = MacroFrame
     if not frame then return end
@@ -279,15 +287,60 @@ local function Macros()
         Dress.Button(MacroSaveButton, true)
         Dress.Inside(frame)
     end)
-    if MacroPopupFrame then
-        OnOpen(MacroPopupFrame, function(popup)
-            local box = popup.BorderBox
-            Dress.Fade(popup.BG)
-            Dress.Border(box, 0, popup)
-            if box then Dress.Button(box.OkayButton, true) end
-            Dress.Inside(popup)
-        end)
+    if MacroPopupFrame then OnOpen(MacroPopupFrame, IconPicker) end
+end
+
+-- Half of the character window. The lists are drawn a level below it, so ours goes down there too
+local function Half(host, level)
+    if not host or not Dress.First(host) then return end
+    Dress.FadeTextures(host)
+    for _, child in ipairs({ host:GetChildren() }) do
+        if not child:IsForbidden() then Dress.FadeTextures(child) end
     end
+    Dress.Box(host, 14, -4):SetFrameLevel(level)
+end
+
+-- The addon has its own panel for the first tab, which hides this window with its alpha and scale:
+-- what is added here goes with it. The gear slots are lent to that panel, so they are not touched
+local function CharacterTabs()
+    local frame = CharacterFrame
+    if not frame then return end
+    local lists = {}
+    for _, name in ipairs({ "ReputationFrame", "SkillsFrame", "TokenFrame", "StatisticsFrame" }) do
+        local pane = _G[name]
+        if pane then lists[#lists + 1] = Rows(pane.ScrollBox, Dress.Fold) end
+    end
+    OnOpen(frame, function()
+        Dress.Window(frame, true)
+        Half(frame.LeftPaneHost, frame:GetFrameLevel())
+        Half(frame.RightPaneHost, frame:GetFrameLevel())
+        local doll = PaperDollFrame
+        if doll then
+            local strip = doll.TopBackgroundStripHost
+            if strip then Dress.FadeTextures(strip) end
+            for _, pane in ipairs({ doll.TitleManagerPane or false, doll.EquipmentManagerPane or false }) do
+                if pane then Dress.Fade(pane.Border) end
+            end
+        end
+        local stats = CharacterStatsPaneScrollBox
+        if stats then
+            Dress.Fade(stats.Border)
+            Dress.Fade(stats.ClassBackground)
+        end
+        Dress.Inside(frame)
+        for _, All in ipairs(lists) do All() end
+    end)
+    for _, window in ipairs({ CurrencyTransferLog or false, CurrencyTransferMenu or false }) do
+        if window then
+            OnOpen(window, function()
+                Dress.Window(window)
+                Dress.Fade(window.Background)
+                Dress.Button(window.Content and window.Content.ConfirmButton, true)
+                Dress.Inside(window)
+            end)
+        end
+    end
+    if GearManagerPopupFrame then OnOpen(GearManagerPopupFrame, IconPicker) end
 end
 
 local function DressingRoom()
@@ -375,6 +428,7 @@ M.GROUPS = {
     { "friends", "Friends", "Friends, raid and quick join", Friends },
     { "trade", "Trade", "Trading with another player", Trade },
     { "trainer", "Trainers", "Class and profession trainers", Trainer, "Blizzard_TrainerUI" },
+    { "character", "Character tabs", "Reputation, skills, PvP, currency and statistics", CharacterTabs },
     { "prompts", "Small messages", "Splitting a stack, ready check, role check and guild invitations", Prompts },
     { "guild", "Guild and communities", "Chat, members, news and settings", Guild, "Blizzard_Communities" },
     { "inspect", "Inspect", "Another player's gear, PvP and guild", Inspect, "Blizzard_InspectUI" },

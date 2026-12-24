@@ -155,6 +155,23 @@ real[room.CustomSetDetailsPanel.frame].atlas = "dressingroom-sideframe"
 room.size = CreateFrame("Frame", nil, room)
 room.size.MaximizeButton, room.size.MinimizeButton = Button(room.size, nil, true), Button(room.size, nil, true)
 
+local char = Window("CharacterFrame"); char.Bg, char.Inset = nil, nil
+char.LeftPaneHost, char.RightPaneHost = CreateFrame("Frame", nil, char), CreateFrame("Frame", nil, char)
+char.LeftPaneHost.stone = char.LeftPaneHost:CreateTexture()
+char.line = CreateFrame("Frame", nil, char.RightPaneHost); char.line.gold = char.line:CreateTexture()
+local rep = CreateFrame("Frame", "ReputationFrame", char)
+rep.ScrollBox = CreateFrame("Frame", nil, rep)
+rep.ScrollBox.ScrollTarget, rep.ScrollBox.Update = CreateFrame("Frame", nil, rep.ScrollBox), function() end
+rep.ScrollBox.GetView = function() return true end
+local fold = Keys(CreateFrame("Button"), "art", "glow", "StateIcon")
+real[fold.art].atlas, real[fold.glow].atlas = "common-button-list-collapseExpand", "common-button-list-collapseExpand"
+local faction = Keys(CreateFrame("Button"), "bar")
+rep.ScrollBox.ForEachFrame = function(_, fn) fn(fold) fn(faction) end
+local doll = CreateFrame("Frame", "PaperDollFrame", char)
+doll.TopBackgroundStripHost = Keys(CreateFrame("Frame", nil, doll), "TopBackgroundStrip")
+doll.slot = Keys(CreateFrame("Button", "CharacterHeadSlot", doll), "BorderFrame")
+Window("CurrencyTransferLog"); Keys(CurrencyTransferLog, "Background")
+
 local function Alpha(o) return real[o].alpha end
 local function Ours(f) local n = 0; for _, k in ipairs(real[f].kids) do if real[k].ours then n = n + 1 end end return n end
 local function OurArt(f) local n = 0; for _, r in ipairs(real[f].regions) do if real[r].ours then n = n + 1 end end return n end
@@ -279,9 +296,18 @@ trainer.ScrollBox:Update()
 trainer.ScrollBox:Update()
 Check("its rows, once each", Alpha(real[row].GetNormalTexture) == 0 and Ours(row) == 1)
 
+local function Mine(f, i) local n = 0; for _, k in ipairs(real[f].kids) do if real[k].ours then n = n + 1; if n == (i or 1) then return real[k] end end end end
+-- The character window, whose first tab belongs to the addon's own panel
+Check("character: both halves, at the level of the window", Alpha(char.LeftPaneHost.stone) == 0 and Alpha(char.line.gold) == 0 and Mine(char.LeftPaneHost).level == real[char].level and Mine(char.RightPaneHost).level == real[char].level)
+Check("character: folding titles, not the rows", Alpha(fold.art) == 0 and Alpha(fold.glow) == 0 and Alpha(fold.StateIcon) == 1 and OurArt(fold) > 0 and OurArt(faction) == 0)
+Check("character: gear slots are not touched", Alpha(doll.slot.BorderFrame) == 1 and Ours(doll.slot) == 0 and OurArt(doll.slot) == 0 and Alpha(doll.TopBackgroundStripHost.TopBackgroundStrip) == 0)
+local folded = OurArt(fold)
+sealed = true; Fire(char, "OnShow"); rep.ScrollBox:Update(); sealed = false
+Check("character: only once", OurArt(fold) == folded and Ours(char.LeftPaneHost) == 1)
+Check("currency log", Alpha(CurrencyTransferLog.Background) == 0 and Alpha(CurrencyTransferLog.NineSlice) == 0)
+
 -- Second group of windows. The list of a side panel, a border laid over the contents, side tabs...
 local function Load(addon) sealed = true; events.ADDON_LOADED(nil, addon); sealed = false end
-local function Mine(f, i) local n = 0; for _, k in ipairs(real[f].kids) do if real[k].ours then n = n + 1; if n == (i or 1) then return real[k] end end end end
 sealed = false
 Check("split a stack: art, box and buttons", Alpha(split.SingleItemSplitBackground) == 0 and Alpha(split.MultiItemSplitBackground) == 0 and Ours(split) == 3 and OurArt(split.OkayButton) > 0)
 Check("ready check: window, medallion and buttons", Alpha(ready.NineSlice) == 0 and Ours(ready) == 3 and OurArt(ready.YesButton) > 0)
@@ -370,7 +396,7 @@ Check("the game's frames were not written on, moved, resized or shown: " .. tabl
 -- A client without some of these windows
 errors = 0
 for _, name in ipairs({ "FriendsFrame", "AddFriendFrame", "TradeFrame", "StaticPopup1", "StaticPopup2", "StaticPopup3", "StaticPopup4", "MenuStyle1Mixin", "MenuStyle2Mixin", "ClassTrainerFrame",
-    "StackSplitFrame", "ReadyCheckListenerFrame", "LFDRoleCheckPopup", "CommunitiesFrame", "CommunitiesGuildLogFrame", "InspectFrame", "MacroFrame",
+    "CharacterFrame", "PaperDollFrame", "ReputationFrame", "CurrencyTransferLog", "StackSplitFrame", "ReadyCheckListenerFrame", "LFDRoleCheckPopup", "CommunitiesFrame", "CommunitiesGuildLogFrame", "InspectFrame", "MacroFrame",
     "MacroPopupFrame", "DressUpFrame", "CollectionsJournal", "AuctionHouseFrame", "AddonList", "TimeManagerFrame", "StopwatchFrame" }) do _G[name] = nil end
 for _, g in ipairs(M.GROUPS) do if g[5] then loaded[g[5]] = true end end
 M:OnEnable()

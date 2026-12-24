@@ -162,6 +162,13 @@ Dress.Button = function(button, primary)
     LongArt(button, primary and "action_btn_primary" or "action_btn_secondary")
 end
 
+-- The titles of a list that fold it. Their art has no name, and shows twice: once for the cursor
+Dress.Fold = function(row)
+    if not row.StateIcon or not First(row) then return end
+    FadeAtlas(row, "common-button-list-collapseExpand")
+    LongArt(row, "action_btn_secondary")
+end
+
 Dress.Close = function(button)
     if not button or not First(button) then return end
     FadeStates(button)
