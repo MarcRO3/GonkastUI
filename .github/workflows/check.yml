@@ -20,3 +20,5 @@ jobs:
         run: lua5.1 tests/migrations.lua
       - name: Mail tests
         run: lua5.1 tests/mail.lua
+      - name: Bags tests
+        run: lua5.1 tests/bags.lua

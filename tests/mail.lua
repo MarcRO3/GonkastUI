@@ -1,17 +1,7 @@
 -- Run from the root of the repository: lua5.1 tests/mail.lua
 -- Runs the real Mail.lua against a made-up mailbox.
-local frames={}
+local F, frames = dofile("tests/frames.lua")
 local inbox, log, popup, tip
-local mt={}
-local function F()
-  local o={scripts={},shown=true,text=""}; frames[#frames+1]=o; return setmetatable(o,mt)
-end
-local M={ SetScript=function(s,k,f) s.scripts[k]=f end, HookScript=function(s,k,f) s.scripts["h"..k]=f end,
- Show=function(s) s.shown=true end, Hide=function(s) s.shown=false end, SetShown=function(s,v) s.shown=v and true or false end,
- IsShown=function(s) return s.shown end, SetText=function(s,t) s.text=t end, GetText=function(s) return s.text end,
- CreateTexture=F, CreateFontString=F, GetHeight=function() return 100 end, GetWidth=function() return 100 end, GetStringHeight=function() return 10 end,
- GetFrameLevel=function() return 1 end, HasFocus=function() return false end }
-mt.__index=function(_,k) if M[k] then return M[k] end if type(k)=="string" and k:match("^%u") then return function() end end end
 CreateFrame=function() return F() end
 wipe=function(t) for k in pairs(t) do t[k]=nil end return t end
 strtrim=function(s) return (s:gsub("^%s+",""):gsub("%s+$","")) end
