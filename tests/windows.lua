@@ -33,6 +33,7 @@ API.GetObjectType = function(s) return real[s].kind end
 API.IsForbidden = function(s) return real[s].forbidden or false end
 API.IsProtected = function(s) return real[s].protected or false end
 API.SetAlpha = function(s, a) real[s].alpha = a end
+API.GetAlpha = function(s) return real[s].alpha end
 API.SetShown = function(s, v) real[s].shown = v and true or false end
 API.Show = function(s) real[s].shown = true end
 API.Hide = function(s) real[s].shown = false end
@@ -629,6 +630,93 @@ Check("options: keys, also the ones that come later", Alpha(keys.one.TopLeft) ==
 Check("options: quality of the graphics", Alpha(quality.NineSlice.TopEdge) == 0 and Mine(quality.NineSlice).level == real[quality].level and Ours(quality.BaseTab) == 2)
 Check("quick keybinding", Alpha(quick.BG.TopEdge) == 0 and OurArt(quick.OkayButton) > 0)
 
+-- What shows up over the world
+local function Group(key) sealed = true; for _, g in ipairs(M.GROUPS) do if g[1] == key then g[4]() end end; sealed = false end
+local function Ready(name)
+    local f = Keys(CreateFrame("Frame", name), "background", "bottomArt"); f.Border = Border(f)
+    f.enterButton, f.leaveButton = Button(f), Button(f)
+    Button(f, name .. "CloseButton", true)
+    return f
+end
+local dungeon, battle = Ready("LFGDungeonReadyDialog"), Ready("PVPReadyDialog")
+local wait = CreateFrame("Frame", "QueueStatusFrame"); wait.NineSlice = CreateFrame("Frame", nil, wait)
+Group("invites")
+for _, f in ipairs({ dungeon, battle }) do
+    Check("ready notice: border, buttons and picture", Alpha(f.Border.TopEdge) == 0 and Ours(f) > 0 and Alpha(f.background) == 1 and Alpha(f.bottomArt) == 0
+        and OurArt(f.enterButton) > 0 and OurArt(f.leaveButton) > 0 and OurArt(_G[real[f].name .. "CloseButton"]) > 0)
+end
+Check("the wait in the queue", Alpha(wait.NineSlice) == 0 and Ours(wait) == 1)
+
+local rolls = Window("GroupLootHistoryFrame")
+rolls.ClosePanelButton, rolls.CloseButton = rolls.CloseButton, nil
+rolls.Timer = Keys(CreateFrame("Frame", nil, rolls), "Background", "Fill", "Border")
+local function Roll(parent)
+    local r = CreateFrame("Frame", nil, parent); r.BackgroundArtFrame = Keys(CreateFrame("Frame", nil, r), "NameFrame", "BorderFrame"); return r
+end
+local rolled = Roll(); rolls.PerfectAnimFrame = Roll(rolls)
+rolls.ScrollBox = CreateFrame("Frame", nil, rolls); List(rolls, rolled)
+Group("rolls")
+Check("rolls: the window", Alpha(rolls.NineSlice) == 0 and OurArt(rolls.ClosePanelButton) > 0)
+Check("rolls: the time left keeps its colour", Alpha(rolls.Timer.Background) == 0 and Alpha(rolls.Timer.Border) == 0 and Alpha(rolls.Timer.Fill) == 1 and Ours(rolls.Timer) == 1)
+for _, r in ipairs({ rolled, rolls.PerfectAnimFrame }) do
+    Check("rolls: each item", Alpha(r.BackgroundArtFrame.NameFrame) == 0 and Alpha(r.BackgroundArtFrame.BorderFrame) == 0 and Ours(r.BackgroundArtFrame) == 1)
+end
+
+local function MeterWindow(i)
+    local w = Keys(CreateFrame("Frame", "DamageMeterSessionWindow" .. i), "Header")
+    w.SessionDropdown = Keys(CreateFrame("Button", nil, w), "Background")
+    w.MinimizeContainer = Keys(CreateFrame("Frame", nil, w), "Background"); w.MinimizeContainer.ScrollBar = Scroll(w.MinimizeContainer)
+    local source = Keys(CreateFrame("Frame", nil, w.MinimizeContainer), "Background"); w.MinimizeContainer.SourceWindow = source
+    source.ScrollBar, source.CloseButton = Scroll(source), Button(source, nil, true)
+    w.UpdateBackground = function(self) self.MinimizeContainer.Background:SetAlpha(0.4) end
+    w.MinimizeContainer.Background:SetAlpha(0.7)
+    return w
+end
+local one, two = MeterWindow(1)
+CreateFrame("Frame", "DamageMeter").SetupSessionWindow = function() sealed = false; two = MeterWindow(2); sealed = true end
+Group("meter")
+local body = one.MinimizeContainer
+Check("meter: the window folds with its box", Alpha(one.Header) == 0 and Ours(one) == 1 and Ours(body) == 1 and Ours(one.SessionDropdown) == 1)
+Check("meter: takes the opacity chosen for it", Alpha(body.Background) == 0 and Mine(body).alpha == 0.7)
+sealed = true; one:UpdateBackground(); sealed = false
+Check("meter: also when it changes", Alpha(body.Background) == 0 and Mine(body).alpha == 0.4)
+Check("meter: the detail of one player", Alpha(body.SourceWindow.Background) == 0 and Ours(body.SourceWindow) == 1 and OurArt(body.SourceWindow.CloseButton) > 0 and Alpha(body.ScrollBar.Track.Begin) == 0)
+sealed = true; DamageMeter:SetupSessionWindow(); sealed = false
+Check("meter: a window opened later, and the first only once", Ours(two) == 1 and Ours(one) == 1)
+
+local function HelpTipFrame() local t = Keys(CreateFrame("Frame"), "BG", "GlowTop"); t.OkayButton, t.Arrow = Button(t), Keys(CreateFrame("Frame", nil, t), "Arrow"); return t end
+local tips = { [HelpTipFrame()] = true }
+local tip, tip2 = next(tips)
+HelpTip = { framePool = { EnumerateActive = function() return pairs(tips) end }, Show = function() sealed = false; tip2 = HelpTipFrame(); tips[tip2] = true; sealed = true end }
+Keys(CreateFrame("Frame", "BNToastFrame"), "TopEdge", "IconTexture"); Keys(CreateFrame("Frame", "TimeAlertFrame"), "TopEdge")
+local ghost = Keys(CreateFrame("Button", "GhostFrame"), "one"); ghost.inside = Keys(CreateFrame("Frame", nil, ghost), "icon")
+Group("notices")
+Check("tips: the one already there", Ours(tip) == 1)
+sealed = true; HelpTip:Show(); sealed = false
+for _, t in ipairs({ tip, tip2 }) do
+    Check("tips: old and new", Alpha(t.BG) == 0 and Alpha(t.GlowTop) == 0 and Alpha(t.Arrow.Arrow) == 1 and Ours(t) == 1 and OurArt(t.OkayButton) > 0)
+end
+Check("friends online", Alpha(BNToastFrame.TopEdge) == 0 and Alpha(BNToastFrame.IconTexture) == 1 and Ours(BNToastFrame) == 1 and Ours(TimeAlertFrame) == 1)
+Check("return to the graveyard", Alpha(ghost.one) == 0 and Alpha(ghost.inside.icon) == 1 and Ours(ghost) == 1 and OurArt(ghost) > 0)
+
+local swing = Keys(CreateFrame("Frame", "SwingTimerMainHandFrame"), "Background", "Border")
+swing.ApplyRangePresentation = function(self) self.Background:SetAlpha(0.4) self.Border:SetAlpha(0.4) end
+local function CountBar(i) local n = "TimerTrackerTimer" .. i .. "StatusBar"; _G[n .. "Border"] = CreateFrame("StatusBar", n):CreateTexture() end
+CountBar(1)
+TimerTracker_StartTimerOfType = function() sealed = false; CountBar(2); sealed = true end
+Group("bars")
+Check("swing timer", Alpha(swing.Background) == 0 and Alpha(swing.Border) == 0 and Mine(swing).alpha == 1)
+sealed = true; swing:ApplyRangePresentation(); TimerTracker_StartTimerOfType(); sealed = false
+Check("swing timer: dims when out of reach", Alpha(swing.Background) == 0 and Alpha(swing.Border) == 0 and Mine(swing).alpha == 0.4)
+Check("countdowns: old and new", Alpha(TimerTrackerTimer1StatusBarBorder) == 0 and Ours(TimerTrackerTimer1StatusBar) == 1 and Alpha(TimerTrackerTimer2StatusBarBorder) == 0 and Ours(TimerTrackerTimer2StatusBar) == 1)
+
+local zone = CreateFrame("Frame", "BattlefieldMapFrame"); local rim = Keys(CreateFrame("Frame", nil, zone), "TopLeft", "Right", "CloseButtonBorder")
+zone.BorderFrame, rim.CloseButton = rim, Button(rim, nil, true)
+local zoneTab = Keys(CreateFrame("Button", "BattlefieldMapTab"), "Left", "Middle", "Right")
+Load("Blizzard_BattlefieldMap")
+Check("zone map: the border, without covering the map", Alpha(rim.TopLeft) == 0 and Alpha(rim.Right) == 0 and Alpha(rim.CloseButtonBorder) == 0 and Mine(rim).backdrop.bgFile == nil and OurArt(rim.CloseButton) > 0)
+Check("zone map: its tab", Alpha(zoneTab.Left) == 0 and Ours(zoneTab) == 1)
+
 local clock = Window("TimeManagerFrame"); TimeManagerGlobe = clock:CreateTexture()
 CreateFrame("Frame", "StopwatchFrame"):CreateTexture()
 Load("Blizzard_TimeManager")
@@ -644,7 +732,9 @@ for _, name in ipairs({ "FriendsFrame", "AddFriendFrame", "TradeFrame", "StaticP
     "CharacterFrame", "PaperDollFrame", "ReputationFrame", "CurrencyTransferLog", "StackSplitFrame", "ReadyCheckListenerFrame", "LFDRoleCheckPopup", "CommunitiesFrame", "CommunitiesGuildLogFrame", "InspectFrame", "MacroFrame",
     "MacroPopupFrame", "DressUpFrame", "CollectionsJournal", "AuctionHouseFrame", "AddonList", "TimeManagerFrame", "StopwatchFrame",
     "PlayerSpellsFrame", "ClassTalentLoadoutCreateDialog", "ProfessionsFrame", "ProfessionsBookFrame", "ProfessionsCustomerOrdersFrame",
-    "LFGParentFrame", "PVEFrame", "LFGListInviteDialog", "AchievementFrame", "LegacySystemFrame", "CalendarFrame", "SettingsPanel", "QuickKeybindFrame" }) do _G[name] = nil end
+    "LFGParentFrame", "PVEFrame", "LFGListInviteDialog", "AchievementFrame", "LegacySystemFrame", "CalendarFrame", "SettingsPanel", "QuickKeybindFrame",
+    "LFGDungeonReadyDialog", "PVPReadyDialog", "QueueStatusFrame", "GroupLootHistoryFrame", "DamageMeter", "DamageMeterSessionWindow1", "DamageMeterSessionWindow2", "HelpTip", "BNToastFrame", "TimeAlertFrame",
+    "GhostFrame", "SwingTimerMainHandFrame", "TimerTrackerTimer1StatusBar", "TimerTrackerTimer2StatusBar", "TimerTracker_StartTimerOfType", "BattlefieldMapFrame", "BattlefieldMapTab" }) do _G[name] = nil end
 for _, g in ipairs(M.GROUPS) do for i = 5, #g, 2 do loaded[g[i]] = true end end
 M:OnEnable()
 Check("missing windows are skipped", errors == 0)

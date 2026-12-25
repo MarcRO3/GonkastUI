@@ -30,6 +30,9 @@ local ART = {
         "TopLeft", "TopRight", "BottomLeft", "BottomRight", "TopMiddle", "MiddleLeft", "MiddleRight", "BottomMiddle", "MiddleMiddle",
     },
     pieces = { "Begin", "Middle", "End" },
+    glow = {
+        "BG", "GlowTopLeft", "GlowTopRight", "GlowBottomLeft", "GlowBottomRight", "GlowTop", "GlowBottom", "GlowLeft", "GlowRight",
+    },
     border = {
         "Bg", "Center", "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner",
         "TopEdge", "BottomEdge", "LeftEdge", "RightEdge", "TopBorder", "BottomBorder", "LeftBorder", "RightBorder",
@@ -363,6 +366,18 @@ Dress.Tab = function(tab)
     SyncTab(tab)
 end
 
+-- A tab over its window, taller than what shows
+Dress.Low = function(tab)
+    if not tab or not First(tab) then return end
+    FadeKeys(tab, ART.button)
+    FadeStates(tab)
+    local plate = CreateFrame("Frame", nil, tab)
+    plate:SetFrameLevel(tab:GetFrameLevel())
+    plate:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, -8)
+    plate:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", 0, 1)
+    C.Long(plate, plate, "action_btn_secondary", "base", "BACKGROUND")
+end
+
 -- What has a bright border when it is the chosen one.
 -- Tabs with only an icon: the icon is the game's; the chosen one has a bright border
 local sides = setmetatable({}, { __mode = "k" })
@@ -469,6 +484,21 @@ Dress.Section = function(section)
     Sync()
 end
 
+-- The tips that point at something new. Their arrow stays: the game turns it to where it points
+Dress.Tip = function(tip)
+    if not First(tip) then return end
+    FadeKeys(tip, ART.glow)
+    Box(tip, 12)
+    Dress.Button(tip.OkayButton)
+end
+
+-- The notices of friends that come and go
+Dress.Toast = function(toast)
+    if not toast or not First(toast) then return end
+    FadeKeys(toast, ART.border)
+    Box(toast, 12)
+end
+
 -- The buttons with a key on them. Their two lights, for the cursor and for the one waiting for a key, stay
 Dress.Key = function(button)
     if not First(button) then return end
@@ -477,10 +507,10 @@ Dress.Key = function(button)
 end
 
 -- The arrows at the sides of a dropdown
-Dress.Step = function(button)
-    if not First(button) then return end
+Dress.Step = function(button, edge)
+    if not button or not First(button) then return end
     Fade(button.Background)
-    Box(button, 10)
+    Box(button, edge or 10)
 end
 
 Dress.Slider = function(slider)
@@ -499,14 +529,29 @@ Dress.Slider = function(slider)
     slider.Thumb:SetDrawLayer("OVERLAY")
 end
 
+-- A small button that shrinks or hides its window
+Dress.Shrink = function(button, arrow)
+    if not button or not First(button) then return end
+    FadeStates(button)
+    Box(button, 8, -2)
+    Stepper(button, arrow or "skin/page_arrow_down")
+end
+
 Dress.Resize = function(frame)
-    if not frame or not First(frame) then return end
-    for key, arrow in pairs({ MaximizeButton = "skin/page_arrow_up", MinimizeButton = "skin/page_arrow_down" }) do
-        local button = frame[key]
-        FadeStates(button)
-        Box(button, 8, -2)
-        Stepper(button, arrow)
+    if not frame then return end
+    Dress.Shrink(frame.MaximizeButton, "skin/page_arrow_up")
+    Dress.Shrink(frame.MinimizeButton)
+end
+
+-- Art whose opacity the game changes as it goes (the player chooses it, or a target is out of reach):
+-- the art stays unseen and our box takes the opacity meant for it
+Dress.Follow = function(owner, method, art, box)
+    local function Sync()
+        box:SetAlpha(art[1]:GetAlpha())
+        for _, region in ipairs(art) do Fade(region) end
     end
+    if owner[method] then hooksecurefunc(owner, method, Sync) end
+    Sync()
 end
 
 Dress.Scroll = function(bar)
@@ -605,5 +650,5 @@ Dress.Inside = function(frame, depth)
     end
 end
 
-Dress.Fade, Dress.First, Dress.Box, Dress.Panel, Dress.Title = Fade, First, Box, Panel, Title
+Dress.Fade, Dress.First, Dress.Glow, Dress.Box, Dress.Panel, Dress.Title = Fade, First, Glow, Box, Panel, Title
 Dress.FadeTextures, Dress.FadeAtlas = FadeTextures, FadeAtlas

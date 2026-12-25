@@ -6,7 +6,7 @@ M.standDowns = { "ElvUI", "Aurora", "NDui", "Skinner" }
 M.defaults = { profile = { popups = true, menus = true, friends = true, trade = true, trainer = true,
     prompts = true, guild = true, inspect = true, macros = true, dressup = true, collections = true,
     auction = true, addons = true, clock = true, character = true, spells = true, professions = true,
-    options = true, finder = true, achievements = true, calendar = true } }
+    options = true, invites = true, rolls = true, meter = true, notices = true, bars = true, zonemap = true, finder = true, achievements = true, calendar = true } }
 
 local C = ns.Canvas
 local Dress = ns.Dress
@@ -857,6 +857,137 @@ local function GameOptions()
     end
 end
 
+-- Your group or your battle is ready. The picture of the place stays
+local function Invites()
+    for _, name in ipairs({ "LFGDungeonReadyDialog", "LFGDungeonReadyStatus", "PVPReadyDialog" }) do
+        if _G[name] then
+            OnOpen(_G[name], function(dialog)
+                Dress.Border(dialog.Border, 0, dialog)
+                Dress.Shrink(_G[name .. "CloseButton"])
+                Dress.Button(dialog.enterButton, true)
+                Dress.Fade(dialog.bottomArt)
+                Dress.Inside(dialog)
+            end)
+        end
+    end
+    Dress.Note(QueueStatusFrame)
+end
+
+local function RollRow(row)
+    local art = row.BackgroundArtFrame
+    if not art or not Dress.First(art) then return end
+    Dress.Fade(art.NameFrame)
+    Dress.Fade(art.BorderFrame)
+    Dress.Box(art, 12)
+end
+
+local function Rolls()
+    local frame = GroupLootHistoryFrame
+    if not frame then return end
+    local All = Rows(frame.ScrollBox, RollRow)
+    OnOpen(frame, function()
+        Dress.Window(frame)
+        Dress.Close(frame.ClosePanelButton)
+        local timer = frame.Timer
+        if timer and Dress.First(timer) then
+            Dress.Fade(timer.Background)
+            Dress.Fade(timer.Border)
+            Dress.Box(timer, 8, 2)
+        end
+        -- The one that shines with a perfect roll lies over the row that got it
+        if frame.PerfectAnimFrame then RollRow(frame.PerfectAnimFrame) end
+        Dress.Inside(frame)
+        All()
+    end)
+end
+
+-- The bars keep their colours, their size and the opacity chosen for them
+local function Meter()
+    local function Window(window)
+        if not Dress.First(window) then return end
+        local body = window.MinimizeContainer
+        if window.Header then
+            Dress.Fade(window.Header)
+            local bar = Dress.Box(window, 12)
+            bar:ClearAllPoints()
+            bar:SetAllPoints(window.Header)
+        end
+        -- Inside what folds, so it folds with it
+        if body and body.Background then
+            local box = Dress.Box(body, 12)
+            if window.Header then
+                box:ClearAllPoints()
+                box:SetPoint("TOPLEFT", window.Header, "BOTTOMLEFT", 0, 0)
+                box:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
+            end
+            Dress.Follow(window, "UpdateBackground", { body.Background }, box)
+            Dress.Scroll(body.ScrollBar)
+            local source = body.SourceWindow
+            if source and Dress.First(source) then
+                Dress.Fade(source.Background)
+                Dress.Box(source, 14)
+                Dress.Scroll(source.ScrollBar)
+                Dress.Close(source.CloseButton)
+            end
+        end
+        Dress.Step(window.SessionDropdown, 8)
+    end
+    local function All()
+        for i = 1, 5 do
+            local window = _G["DamageMeterSessionWindow" .. i]
+            if window then Window(window) end
+        end
+    end
+    if DamageMeter and DamageMeter.SetupSessionWindow then hooksecurefunc(DamageMeter, "SetupSessionWindow", All) end
+    All()
+end
+
+local function Notices()
+    if HelpTip and HelpTip.Show and HelpTip.framePool then
+        local function Tips()
+            for tip in HelpTip.framePool:EnumerateActive() do Dress.Tip(tip) end
+        end
+        hooksecurefunc(HelpTip, "Show", Tips)
+        Tips()
+    end
+    Dress.Toast(BNToastFrame)
+    Dress.Toast(TimeAlertFrame)
+    if GhostFrame and Dress.Plain(GhostFrame, 14) then Dress.Glow(GhostFrame) end
+end
+
+local function Bars()
+    for _, name in ipairs({ "SwingTimerMainHandFrame", "SwingTimerOffHandFrame", "SwingTimerRangedFrame" }) do
+        local bar = _G[name]
+        if bar and bar.Background and Dress.First(bar) then
+            Dress.Follow(bar, "ApplyRangePresentation", { bar.Background, bar.Border }, Dress.Box(bar, 8, 1))
+        end
+    end
+    -- The countdown to a battle or a pull: the game makes one bar for each, when it needs it
+    local function Countdown()
+        for i = 1, 5 do
+            local name = "TimerTrackerTimer" .. i
+            local bar = _G[name .. "StatusBar"]
+            if bar and Dress.First(bar) then
+                Dress.Fade(_G[name .. "StatusBarBorder"])
+                Dress.Box(bar, 8, 3)
+            end
+        end
+    end
+    if TimerTracker_StartTimerOfType then hooksecurefunc("TimerTracker_StartTimerOfType", Countdown) end
+    Countdown()
+end
+
+local function ZoneMap()
+    local border = BattlefieldMapFrame and BattlefieldMapFrame.BorderFrame
+    if border and Dress.First(border) then
+        for _, key in ipairs({ "TopLeft", "TopRight", "BottomLeft", "BottomRight", "Top", "Bottom", "Left", "Right" }) do Dress.Fade(border[key]) end
+        Dress.Fade(border.CloseButtonBorder)
+        Dress.Box(border, 14, 3, true)
+        Dress.Close(border.CloseButton)
+    end
+    Dress.Low(BattlefieldMapTab)
+end
+
 -- Key, name, description, and then what dresses it and the part of the game to wait for. A group can have more than one
 M.GROUPS = {
     { "popups", "Confirmation messages", "Delete, leave the group, accept a summon...", Popups },
@@ -874,6 +1005,12 @@ M.GROUPS = {
     { "auction", "Auction house", "Buying, selling and your auctions", Auction, "Blizzard_AuctionHouseUI" },
     { "addons", "Addon list", "The list opened from the game menu", Addons },
     { "options", "Game options", "The game's own options and its quick keybinding", GameOptions },
+    { "invites", "Group and battle ready", "The notice that your group or battleground is ready, and the wait in the queue", Invites },
+    { "rolls", "Loot rolls list", "Who rolled what", Rolls },
+    { "meter", "Damage meter", "The game's own damage meter", Meter },
+    { "notices", "Tips and notices", "The game's tips, friends coming online and returning to the graveyard", Notices },
+    { "bars", "Timers on screen", "Weapon swings and countdowns", Bars },
+    { "zonemap", "Zone map", "The small map of the zone", ZoneMap, "Blizzard_BattlefieldMap" },
     { "spells", "Spellbook and talents", "The spellbook, the talents and their saved builds", Spells, "Blizzard_PlayerSpells" },
     { "professions", "Professions", "Recipes, crafting orders and the professions book", Professions, "Blizzard_Professions",
         ProfessionsBook, "Blizzard_ProfessionsBook", Orders, "Blizzard_ProfessionsCustomerOrders" },
